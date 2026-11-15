@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #f4faf7;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+}
+
+@layer components {
+  .custom-input {
+    @apply w-full rounded-xl border border-slate-200 py-3 px-4 text-sm text-slate-800 placeholder-slate-400 bg-white transition;
+  }
+  .custom-input:focus {
+    @apply outline-none border-emerald-600 ring-2 ring-emerald-100;
+  }
+  .ambient-glow {
+    position: absolute; width: 650px; height: 650px;
+    background: radial-gradient(circle, rgba(52,168,83,0.08) 0%, rgba(28,75,56,0.03) 50%, rgba(244,250,247,0) 70%);
+    pointer-events: none; z-index: 0;
+  }
+  .password-strength-fill { transition: width 0.3s ease; }
+  
+  /* Batch 2 Additions */
+  .glow-emerald { box-shadow: 0 20px 40px -15px rgba(5, 150, 105, 0.12); }
+  .backdrop-blur-layer {
+    filter: blur(28px);
+    opacity: 0.6;
+    pointer-events: none;
+    user-select: none;
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: #f1f5f9; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+}

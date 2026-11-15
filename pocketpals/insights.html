@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PocketPals - Smart Insights & Tips</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/output.css">
+</head>
+<body class="font-sans text-slate-800 antialiased min-h-screen flex flex-col bg-[#edf6f1]" data-page="app" data-nav="insights">
+  <div id="app-header"></div>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <section class="mb-7">
+      <div class="flex items-center space-x-2.5">
+        <h1 class="text-3xl font-extrabold text-[#11241a] tracking-tight">Smart Insights & Tips</h1>
+        <svg class="w-8 h-8 text-amber-400 fill-amber-400" viewBox="0 0 24 24"><path d="M12 2l2.4 7.4h7.6l-6 4.6 2.3 7.4-6.3-4.8-6.3 4.8 2.3-7.4-6-4.6h7.6z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <p class="text-sm font-medium text-[#5c776b] mt-1">Quick stats and personalized advice from this budget period.</p>
+    </section>
+
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
+      <article class="bg-white rounded-3xl p-6 border border-[#e4eee8] shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col justify-between">
+        <div>
+          <span class="text-[11px] font-bold text-gray-400 uppercase tracking-wider block">Average Daily Spend</span>
+          <div class="text-3xl sm:text-4xl font-extrabold text-[#15271e] mt-2 tracking-tight" id="stat-avg">₱0.00</div>
+        </div>
+        <p class="text-xs text-gray-400 font-medium mt-4">Across this period</p>
+      </article>
+      
+      <article class="bg-white rounded-3xl p-6 border border-[#e4eee8] shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col justify-between">
+        <div>
+          <span class="text-[11px] font-bold text-gray-400 uppercase tracking-wider block">Highest Spending Day</span>
+          <div class="text-3xl sm:text-4xl font-extrabold text-[#278550] mt-2 tracking-tight" id="stat-highest-day">—</div>
+        </div>
+        <p class="text-xs text-[#278550] font-semibold mt-4" id="stat-highest-val">₱0.00 logged</p>
+      </article>
+
+      <article class="bg-white rounded-3xl p-6 border border-[#e4eee8] shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col justify-between">
+        <div>
+          <span class="text-[11px] font-bold text-gray-400 uppercase tracking-wider block">Total Items Recorded</span>
+          <div class="text-3xl sm:text-4xl font-extrabold text-[#15271e] mt-2 tracking-tight" id="stat-total">0 Items</div>
+        </div>
+        <p class="text-xs text-gray-400 font-medium mt-4">Keep up the tracking!</p>
+      </article>
+    </section>
+
+    <section class="flex flex-col space-y-4">
+      <!-- Top Category Insight -->
+      <div id="insight-category" class="bg-[#fff2f4] border border-[#fde2e6] rounded-2xl p-4 sm:p-5 flex items-center space-x-4 shadow-sm hidden transition-colors">
+        <div id="insight-cat-icon" class="w-12 h-12 rounded-xl bg-white/90 flex items-center justify-center flex-shrink-0 shadow-2xs">
+          <!-- Dynamic SVG injected by JS -->
+        </div>
+        <div class="flex-1 min-w-0">
+          <h2 class="text-base sm:text-lg font-bold text-[#861b2d] leading-snug" id="insight-cat-title">You spend the most on Food.</h2>
+          <p class="text-xs sm:text-sm font-medium text-[#ad4354] mt-0.5" id="insight-cat-desc">Food accounts for 50% of your total logged expenses.</p>
+        </div>
+      </div>
+
+      <!-- Peak Day Insight -->
+      <div id="insight-peak" class="bg-[#f1f7fe] border border-[#dcecfc] rounded-2xl p-4 sm:p-5 flex items-center space-x-4 shadow-sm hidden">
+        <div class="w-12 h-12 rounded-xl bg-white/90 border border-[#d2e4f7] text-[#3b6894] flex items-center justify-center flex-shrink-0 shadow-2xs">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect height="18" rx="2" ry="2" width="18" x="3" y="4"></rect><line x1="16" x2="16" y1="2" y2="6"></line><line x1="8" x2="8" y1="2" y2="6"></line><line x1="3" x2="21" y1="10" y2="10"></line></svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <h2 class="text-base sm:text-lg font-bold text-[#144474] leading-snug" id="insight-peak-title">Peak spending occurred on Nov 11.</h2>
+          <p class="text-xs sm:text-sm font-medium text-[#3b6894] mt-0.5" id="insight-peak-desc">You spent ₱215.00 on Nov 11, your highest day of the period.</p>
+        </div>
+      </div>
+
+      <!-- Runway Insight -->
+      <div id="insight-runway" class="bg-[#fef9ec] border border-[#fcefc7] rounded-2xl p-4 sm:p-5 flex items-center space-x-4 shadow-sm hidden">
+        <div class="w-12 h-12 rounded-xl bg-white/90 border border-[#fae5a8] text-[#8f6b2b] flex items-center justify-center flex-shrink-0 shadow-2xs">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <h2 class="text-base sm:text-lg font-bold text-[#6d4608] leading-snug" id="insight-runway-title">Your remaining balance can last about 4 days.</h2>
+          <p class="text-xs sm:text-sm font-medium text-[#8f6b2b] mt-0.5" id="insight-runway-desc">At your current pace, your remaining ₱785.00 is projected to last 4 days.</p>
+        </div>
+      </div>
+
+      <!-- Saving Tip -->
+      <div class="bg-[#effaf3] border border-[#d7f3e2] rounded-2xl p-4 sm:p-5 flex items-center space-x-4 shadow-sm">
+        <div class="w-12 h-12 rounded-xl bg-white/90 border border-[#c1ebd0] text-[#2d774b] flex items-center justify-center flex-shrink-0 shadow-2xs">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <h2 class="text-base sm:text-lg font-bold text-[#1c6439] leading-snug">PocketPals Saving Tip</h2>
+          <p class="text-xs sm:text-sm font-medium text-[#2d774b] mt-0.5">Try packing snacks or a water bottle 2–3 times this week to trim food costs.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="app-footer"></div>
+
+  <script src="js/format.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/insights.js"></script>
+</body>
+</html>
