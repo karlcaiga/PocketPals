@@ -28,14 +28,19 @@
     tabs.forEach(t => t.addEventListener('click', () => setTab(t.dataset.tab)));
     switchLink.addEventListener('click', (e) => { e.preventDefault(); setTab(current === 'login' ? 'register' : 'login'); });
 
+    // Password visibility toggle
     document.querySelectorAll('[data-toggle-password]').forEach(btn => {
       btn.addEventListener('click', () => {
         const input = document.getElementById(btn.dataset.togglePassword);
         if (!input) return;
-        input.type = input.type === 'password' ? 'text' : 'password';
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.setAttribute('aria-pressed', String(show));
+        btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
       });
     });
 
+    // Password strength meter
     const pwd = document.getElementById('reg-password');
     const fill = document.getElementById('pw-strength-fill');
     const label = document.getElementById('pw-strength-label');
@@ -56,27 +61,75 @@
       });
     }
 
-    loginForm.addEventListener('submit', (e) => {
+    // --- REAL LOGIN ---
+    loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const username = document.getElementById('login-username').value.trim();
       const password = document.getElementById('login-password').value;
+      
       if (!username || !password) { PPUI.toast('Enter username and password', 'error'); return; }
-      PPStore.login(username);
-      window.location.href = 'dashboard.html';
+
+      await PPUI.withBusy(document.getElementById('btn-login-submit'), 'Logging in…', async () => {
+        try {
+          const response = await fetch('http://127.0.0.1:3000/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+          });
+
+          const data = await response.json().catch(() => ({}));
+
+          if (!response.ok) {
+            PPUI.toast(data.error || 'Login failed', 'error');
+            return;
+          }
+
+          // Save token and EXACT user data from backend (including email)
+          localStorage.setItem('pocketpals_token', data.token);
+          localStorage.setItem('pocketpals_user', JSON.stringify(data.user));
+          
+          window.location.href = 'dashboard.html';
+        } catch (err) {
+          PPUI.toast('Cannot connect to server', 'error');
+        }
+      });
     });
 
-    registerForm.addEventListener('submit', (e) => {
+    // --- REAL REGISTER ---
+    registerForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fullName = document.getElementById('reg-fullname').value.trim();
       const email = document.getElementById('reg-email').value.trim();
       const username = document.getElementById('reg-username').value.trim();
       const password = document.getElementById('reg-password').value;
       const confirm = document.getElementById('reg-confirm').value;
+
       if (!fullName || !email || !username || !password) { PPUI.toast('Fill in all fields', 'error'); return; }
       if (password !== confirm) { PPUI.toast('Passwords do not match', 'error'); return; }
       if (password.length < 8) { PPUI.toast('Password must be at least 8 characters', 'error'); return; }
-      PPStore.register({ fullName, email, username });
-      window.location.href = 'dashboard.html';
+
+      await PPUI.withBusy(document.getElementById('btn-register-submit'), 'Creating account…', async () => {
+        try {
+          const response = await fetch('http://127.0.0.1:3000/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fullName, email, username, password })
+          });
+
+          const data = await response.json().catch(() => ({}));
+
+          if (!response.ok) {
+            PPUI.toast(data.error || 'Registration failed', 'error');
+            return;
+          }
+
+          PPUI.toast('Account created! Please log in.', 'success');
+          setTab('login'); // Switch to login tab
+          document.getElementById('login-username').focus();
+        } catch (err) {
+          PPUI.toast('Cannot connect to server', 'error');
+        }
+      });
     });
   });
 })();

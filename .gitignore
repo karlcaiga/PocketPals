@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Environment / secrets (never commit real credentials)
+.env
+.env.*
+!.env.example
+
+# Editor / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Build / archive artifacts
+*.zip

@@ -1,9 +1,11 @@
 (function () {
-  document.addEventListener('DOMContentLoaded', () => {
+  const esc = PPFormat.escape;
+
+  document.addEventListener('DOMContentLoaded', async () => {
     if (!PPStore.requireAuth('index.html')) return;
-    const data = PPStore.getData();
+    const data = await PPStore.getData();
+    if (!data) { PPUI.toast('Could not load your data. Please try again.', 'error'); return; }
     
-    // 1. Tab Switching Logic
     const tabs = document.querySelectorAll('.tab-btn');
     const contents = document.querySelectorAll('.tab-content');
     
@@ -13,50 +15,80 @@
         t.className = isActive 
           ? 'tab-btn py-2 px-3 rounded-xl bg-brand-600 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm shadow-brand-600/30 transition-all'
           : 'tab-btn py-2 px-3 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all';
+        t.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        t.tabIndex = isActive ? 0 : -1;
       });
       contents.forEach(c => {
         c.classList.toggle('hidden', c.id !== `tab-${target}`);
       });
     }
     
-    tabs.forEach(t => t.addEventListener('click', () => activateTab(t.dataset.target)));
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => activateTab(tab.dataset.target));
+      tab.addEventListener('keydown', (e) => {
+        const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
+        if (!keys.includes(e.key)) return;
+        e.preventDefault();
+        const list = Array.from(tabs);
+        let next = index;
+        if (e.key === 'ArrowRight') next = (index + 1) % list.length;
+        if (e.key === 'ArrowLeft') next = (index - 1 + list.length) % list.length;
+        if (e.key === 'Home') next = 0;
+        if (e.key === 'End') next = list.length - 1;
+        activateTab(list[next].dataset.target);
+        list[next].focus();
+      });
+    });
 
-    // Check URL hash for direct navigation, default to expense
     let initialTab = 'expense';
     if (window.location.hash === '#goal') initialTab = 'goal';
     if (window.location.hash === '#save') initialTab = 'save';
     activateTab(initialTab);
 
-    // 2. Setup Add Expense
     const dateInput = document.getElementById('ex-date');
-    if (dateInput) dateInput.value = new Date().toISOString().slice(0, 10);
+    if (dateInput) dateInput.value = PPFormat.iso(new Date());
     
-    document.getElementById('expense-form').addEventListener('submit', (e) => {
+    // ADD EXPENSE
+    document.getElementById('expense-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      PPStore.addExpense(data, {
-        amount: document.getElementById('ex-amount').value,
-        name: document.getElementById('ex-desc').value,
-        category: document.getElementById('ex-category').value,
-        date: document.getElementById('ex-date').value
+      if (!data || !data.budgets || !data.budgets.length) {
+        PPUI.toast('Create a budget first before adding expenses.', 'error');
+        return;
+      }
+      await PPUI.withBusy(document.getElementById('btn-expense-submit'), 'Adding…', async () => {
+        try {
+          await PPStore.addExpense(data, {
+            amount: document.getElementById('ex-amount').value,
+            name: document.getElementById('ex-desc').value,
+            category: document.getElementById('ex-category').value,
+            date: document.getElementById('ex-date').value
+          });
+          PPUI.toast('Expense added!', 'success');
+          setTimeout(() => window.location.href = 'dashboard.html', 600);
+        } catch (err) {
+          PPUI.toast(err.message, 'error');
+        }
       });
-      PPStore.saveData(data);
-      PPUI.toast('Expense added!', 'success');
-      setTimeout(() => window.location.href = 'dashboard.html', 600);
     });
 
-    // 3. Setup Add Goal
-    document.getElementById('goal-form').addEventListener('submit', (e) => {
+    // ADD GOAL
+    document.getElementById('goal-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      PPStore.addGoal(data, {
-        name: document.getElementById('g-name').value,
-        target: document.getElementById('g-target').value
+      await PPUI.withBusy(document.getElementById('btn-goal-submit'), 'Creating…', async () => {
+        try {
+          await PPStore.addGoal({
+            name: document.getElementById('g-name').value,
+            target: document.getElementById('g-target').value
+          });
+          PPUI.toast('Goal created!', 'success');
+          setTimeout(() => window.location.href = 'dashboard.html', 600);
+        } catch (err) {
+          PPUI.toast(err.message, 'error');
+        }
       });
-      PPStore.saveData(data);
-      PPUI.toast('Goal created!', 'success');
-      setTimeout(() => window.location.href = 'dashboard.html', 600);
     });
 
-    // 4. Setup Save to Goal
+    // SAVE TO GOAL
     const goalSelect = document.getElementById('sg-goal');
     const saveForm = document.getElementById('save-form');
     const saveEmpty = document.getElementById('save-empty');
@@ -66,36 +98,46 @@
       saveForm.classList.add('hidden');
       saveEmpty.classList.remove('hidden');
     } else {
-      const totalBudget = data.budgets.reduce((s, b) => s + Number(b.limit), 0);
-      const totalSpent = data.expenses.reduce((s, e) => s + Number(e.amount), 0);
-      const totalGoalSaves = data.goals.reduce((s, g) => s + Number(g.saved), 0);
-      const spendable = totalBudget - totalSpent - totalGoalSaves;
-      
-      // Updated to only show the amount
+      // Goal savings already reduce the active budget's limit on the server,
+      // so the active budget's remaining balance is the true spendable amount.
+      const spendable = PPStore.totals(data).remaining;
+
       balanceDisplay.innerHTML = `<strong class="text-emerald-700 font-bold">${PPFormat.money(spendable)}</strong>`;
-      
-      goalSelect.innerHTML = data.goals.map(g => 
-        `<option value="${g.id}">${g.name} (${PPFormat.money(g.saved)} / ${PPFormat.money(g.target)})</option>`
+
+      goalSelect.innerHTML = data.goals.map(g =>
+        `<option value="${g.id}">${esc(g.name)} (${PPFormat.money(g.saved)} / ${PPFormat.money(g.target)})</option>`
       ).join('');
       
-      saveForm.addEventListener('submit', (e) => {
+      saveForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (!data.budgets || !data.budgets.length) {
+          PPUI.toast('Create a budget first before saving to a goal.', 'error');
+          return;
+        }
         const amt = Number(document.getElementById('sg-amount').value);
         const goalId = goalSelect.value;
-        
-        // Warn and allow negative logic
+
+        if (!Number.isFinite(amt) || amt <= 0) {
+          PPUI.toast('Enter an amount greater than zero.', 'error');
+          return;
+        }
+
         if (amt > spendable) {
           const over = amt - spendable;
-          if (!confirm(`Warning: This transfer exceeds your spendable balance by ${PPFormat.money(over)}. Your budget will go negative. Continue?`)) {
-            return;
-          }
+          const proceed = await PPUI.confirm(`This transfer exceeds your spendable balance by ${PPFormat.money(over)}. Your budget will go negative. Continue?`);
+          if (!proceed) return;
         }
-        
-        const activeBudgetId = data.budgets.length ? data.budgets[0].id : null;
-        PPStore.saveToGoal(data, { goalId, amount: amt, budgetId: activeBudgetId });
-        PPStore.saveData(data);
-        PPUI.toast('Funds saved to goal!', 'success');
-        setTimeout(() => window.location.href = 'dashboard.html', 600);
+
+        const activeBudgetId = data.budgets[0].id;
+        await PPUI.withBusy(document.getElementById('btn-save-submit'), 'Saving…', async () => {
+          try {
+            await PPStore.saveToGoal({ goalId, amount: amt, budgetId: activeBudgetId });
+            PPUI.toast('Funds saved to goal!', 'success');
+            setTimeout(() => window.location.href = 'dashboard.html', 600);
+          } catch (err) {
+            PPUI.toast(err.message, 'error');
+          }
+        });
       });
     }
   });

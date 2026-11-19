@@ -71,7 +71,7 @@
             </div>
             <div class="relative">
               <input class="custom-input pr-11 tracking-widest" id="login-password" name="password" placeholder="••••••••••••" type="password" required>
-              <button aria-label="Toggle password visibility" class="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 hover:text-slate-600 focus:outline-none" data-toggle-password="login-password" type="button">
+              <button aria-label="Show password" aria-pressed="false" class="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 hover:text-slate-600 focus:outline-none" data-toggle-password="login-password" type="button">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
               </button>
             </div>
@@ -85,7 +85,7 @@
           </div>
           
           <div class="pt-2">
-            <button class="w-full bg-[#1c4b38] hover:bg-[#153a2b] active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-xl shadow-md shadow-emerald-950/20 text-sm transition-all duration-150 flex items-center justify-center gap-2" type="submit">
+            <button class="w-full bg-[#1c4b38] hover:bg-[#153a2b] active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-xl shadow-md shadow-emerald-950/20 text-sm transition-all duration-150 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed" id="btn-login-submit" type="submit">
               Log in
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 5l7 7m0 0l-7 7m7-7H3" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
             </button>
@@ -110,7 +110,7 @@
             <label class="text-[11px] font-bold text-slate-700 tracking-wider uppercase mb-1.5 block" for="reg-password">Password</label>
             <div class="relative">
               <input class="custom-input pr-10" id="reg-password" placeholder="At least 8 characters" type="password">
-              <button aria-label="Toggle password visibility" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none" data-toggle-password="reg-password" type="button">
+              <button aria-label="Show password" aria-pressed="false" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none" data-toggle-password="reg-password" type="button">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
               </button>
             </div>
@@ -128,7 +128,7 @@
             <label class="text-[11px] font-bold text-slate-700 tracking-wider uppercase mb-1.5 block" for="reg-confirm">Confirm Password</label>
             <div class="relative">
               <input class="custom-input pr-10" id="reg-confirm" placeholder="Repeat your password" type="password">
-              <button aria-label="Toggle password visibility" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none" data-toggle-password="reg-confirm" type="button">
+              <button aria-label="Show password" aria-pressed="false" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none" data-toggle-password="reg-confirm" type="button">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
               </button>
             </div>
@@ -140,7 +140,7 @@
             </label>
           </div>
           <div class="pt-2">
-            <button class="w-full bg-[#1c4b38] hover:bg-[#153a2b] active:scale-[0.99] text-white font-semibold py-3 px-6 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center gap-2 text-sm tracking-wide" type="submit">
+            <button class="w-full bg-[#1c4b38] hover:bg-[#153a2b] active:scale-[0.99] text-white font-semibold py-3 px-6 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center gap-2 text-sm tracking-wide disabled:opacity-60 disabled:cursor-not-allowed" id="btn-register-submit" type="submit">
               <span>Create Account</span>
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 5l7 7m0 0l-7 7m7-7H3" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
             </button>
@@ -163,7 +163,6 @@
 
   <script src="js/format.js"></script>
   <script src="js/ui.js"></script>
-  <script src="js/store.js"></script>
   <script src="js/auth.js"></script>
 </body>
 </html>

@@ -1,31 +1,20 @@
 (function () {
   const setText = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Guest';
+  const esc = PPFormat.escape;
+  const cap = PPFormat.capitalize;
   function greeting() {
     const h = new Date().getHours();
     return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   }
   function shortDate(iso) {
-    const d = new Date(iso); if (isNaN(d)) return '—';
+    const d = PPFormat.parseLocal(iso); if (!d) return '—';
     return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(d);
   }
 
-  const META = {
-    Food: { color: '#f43f5e', bg: 'bg-rose-50', border: 'border-rose-200/60', text: 'text-rose-500', icon: '<path d="M12 2v20M17 5v6a3 3 0 01-3 3v8M7 2v6a2 2 0 002 2h0a2 2 0 002-2V2" stroke-linecap="round" stroke-linejoin="round"></path>' },
-    Transportation: { color: '#38bdf8', bg: 'bg-sky-50', border: 'border-sky-200/60', text: 'text-sky-500', icon: '<rect height="15" rx="2" stroke-linecap="round" stroke-linejoin="round" width="16" x="4" y="3"></rect><path d="M4 11h16M8 15h.01M16 15h.01M6 18v2M18 18v2" stroke-linecap="round" stroke-linejoin="round"></path>' },
-    School: { color: '#f59e0b', bg: 'bg-amber-50', border: 'border-amber-200/60', text: 'text-amber-600', icon: '<path d="M12 14l9-5-9-5-9 5 9 5z" stroke-linecap="round" stroke-linejoin="round"></path><path d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" stroke-linecap="round" stroke-linejoin="round"></path>' },
-    Utilities: { color: '#14b8a6', bg: 'bg-teal-50', border: 'border-teal-200/60', text: 'text-teal-600', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />' },
-    Shopping: { color: '#8b5cf6', bg: 'bg-purple-50', border: 'border-purple-200/60', text: 'text-purple-600', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />' },
-    Others: { color: '#64748b', bg: 'bg-slate-50', border: 'border-slate-200/60', text: 'text-slate-600', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />' }
-  };
-  
-  const FB = ['#8b5cf6', '#10b981', '#ec4899', '#0ea5e9', '#f97316'];
-  const FB_ICON = '<circle cx="12" cy="12" r="9" stroke-linecap="round" stroke-linejoin="round"></circle>';
-  const meta = (name, i) => META[name] || { color: FB[i % FB.length], bg: 'bg-slate-50', border: 'border-slate-200/60', text: 'text-slate-500', icon: FB_ICON };
+  const meta = (name, i) => PPUI.categoryMeta(name, i);
 
-  function renderCategories(data) {
-    const cats = PPStore.spendingByCategory(data);
+  function renderCategories(data, budgetId) {
+    const cats = PPStore.spendingByCategory(data, budgetId);
     const total = cats.reduce((s, c) => s + c.amount, 0);
     const C = 2 * Math.PI * 70;
 
@@ -50,13 +39,20 @@
       });
     }
     
-    const activeBudget = data.budgets[0];
+    const budgets = data.budgets || [];
+    const activeBudget = budgets.find(b => b.id === budgetId) || budgets[0];
     const activeExpenses = activeBudget ? data.expenses.filter(e => e.budgetId === activeBudget.id) : [];
-    
+
     setText('category-total', PPFormat.money(total));
     setText('category-count', `${activeExpenses.length} item${activeExpenses.length === 1 ? '' : 's'}`);
 
     const legend = document.getElementById('category-legend');
+    if (legend && !activeBudget) {
+      legend.innerHTML = `<div class="flex flex-col items-center justify-center py-6 text-center h-full">
+        <p class="text-xs font-medium text-slate-500">Start a budget to see your category breakdown.</p>
+      </div>`;
+      return;
+    }
     if (legend) {
       legend.innerHTML = cats.map((c, i) => {
         const m = meta(c.name, i); const zero = c.amount === 0;
@@ -108,7 +104,7 @@
 
   function renderGoals(data) {
     const host = document.getElementById('goals-container'); if (!host) return;
-    if (!data.goals.length) {
+    if (!data.goals || !data.goals.length) {
       host.innerHTML = `
         <div class="flex flex-col items-center justify-center py-6 text-center h-full">
           <p class="text-xs font-medium text-slate-500 mb-4">No goals yet. Set one to start saving toward something you want!</p>
@@ -138,11 +134,11 @@
               <p class="text-[10px] text-right text-slate-400 mt-1">${pct.toFixed(0)}%</p>
             </div>
             <div class="flex items-center gap-1">
-              <button class="btn-edit-goal text-slate-400 hover:text-emerald-600 p-1 transition" data-id="${g.id}" data-name="${esc(g.name)}" data-target="${g.target}" title="Edit Goal">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke-linecap="round" stroke-linejoin="round"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              <button class="btn-edit-goal text-slate-400 hover:text-emerald-600 p-1 transition" data-id="${g.id}" data-name="${esc(g.name)}" data-target="${g.target}" title="Edit Goal" aria-label="Edit goal ${esc(g.name)}" type="button">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke-linecap="round" stroke-linejoin="round"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
               </button>
-              <button class="btn-delete-goal text-slate-400 hover:text-rose-600 p-1 transition" data-id="${g.id}" data-name="${esc(g.name)}" data-saved="${g.saved}" title="Delete Goal">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              <button class="btn-delete-goal text-slate-400 hover:text-rose-600 p-1 transition" data-id="${g.id}" data-name="${esc(g.name)}" data-saved="${g.saved}" title="Delete Goal" aria-label="Delete goal ${esc(g.name)}" type="button">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round"></path></svg>
               </button>
             </div>
           </div>
@@ -158,24 +154,28 @@
     });
 
     host.querySelectorAll('.btn-delete-goal').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => { 
         const saved = Number(btn.dataset.saved);
         const msg = saved > 0 
           ? `Delete "${btn.dataset.name}"? The saved amount (${PPFormat.money(saved)}) will be refunded to your budget.` 
           : `Delete "${btn.dataset.name}"?`;
           
-        if (confirm(msg)) {
-          const d = PPStore.getData();
-          PPStore.deleteGoal(d, btn.dataset.id);
-          PPStore.saveData(d);
-          window.location.reload();
-        }
+        if (!(await PPUI.confirm(msg))) return;
+
+        await PPUI.withBusy(btn, null, async () => {
+          try {
+            await PPStore.deleteGoal(btn.dataset.id);
+            window.location.reload();
+          } catch (err) {
+            PPUI.toast(err.message, 'error');
+          }
+        });
       });
     });
   }
 
-  function renderTrend(data, totals) {
-    const activeBudget = data.budgets[0];
+  function renderTrend(data, budgetId) {
+    const activeBudget = data.budgets.find(b => b.id === budgetId) || data.budgets[0];
     const lineEl = document.getElementById('trend-line');
     const areaEl = document.getElementById('trend-area');
     const dotsEl = document.getElementById('trend-dots');
@@ -197,26 +197,20 @@
     
     const today = new Date();
     today.setHours(23, 59, 59, 999);
-    const budgetStart = new Date(activeBudget.startDate || activeBudget.createdAt || today);
-    budgetStart.setHours(0, 0, 0, 0);
-
-    const diffTime = Math.abs(today - budgetStart);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) || 1;
     
-    // Always show at least 7 days to allow for backdated expenses
-    const daysToShow = Math.max(7, diffDays);
+    // Always show at least the last 7 days
+    const daysToShow = 7;
 
     const pts = [];
     for (let i = daysToShow - 1; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(today.getDate() - i);
-      const iso = d.toISOString().slice(0, 10);
+      const iso = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
       
       const spentUpToDate = activeExpenses
         .filter(e => (e.date || '') <= iso)
         .reduce((s, e) => s + Number(e.amount || 0), 0);
         
-      // Calculate spent ON this specific day for the tooltip
       const spentOnDay = activeExpenses
         .filter(e => e.date === iso)
         .reduce((s, e) => s + Number(e.amount || 0), 0);
@@ -226,10 +220,6 @@
         spentOnDay,
         remaining: Number(activeBudget.limit) - spentUpToDate 
       });
-    }
-
-    if (pts.length === 1) {
-        pts.push({ ...pts[0] }); 
     }
 
     const values = pts.map(p => p.remaining);
@@ -250,12 +240,10 @@
     if (areaEl) areaEl.setAttribute('d', area);
 
     if (dotsEl) {
-      // Render circles with cursor-pointer and data-index
       dotsEl.innerHTML = coords.map((c, i) => {
         return `<circle class="trend-dot cursor-pointer transition-all duration-200" data-index="${i}" cx="${c.x}" cy="${c.y}" r="4.5" fill="#15803d" stroke="#ffffff" stroke-width="2"></circle>`;
       }).join('');
 
-      // Attach hover events
       const dots = dotsEl.querySelectorAll('.trend-dot');
       dots.forEach(dot => {
         dot.addEventListener('mouseenter', (e) => {
@@ -278,7 +266,6 @@
           e.target.setAttribute('r', '4.5');
           e.target.setAttribute('stroke-width', '2');
 
-          // Reset tooltip to the latest day
           if (tip) {
             const last = coords[coords.length - 1];
             tip.style.left = ((last.x / W) * 100) + '%';
@@ -308,7 +295,6 @@
       }).join('');
     }
 
-    // Default tooltip
     if (tip) {
       tip.style.display = 'block';
       const last = coords[coords.length - 1];
@@ -318,14 +304,44 @@
       setText('trend-tooltip-value', `${PPFormat.money(last.spentOnDay)} spent`);
     }
     
-    setText('trend-forecast', `On track: ${PPFormat.money(Math.max(totals.remaining, 0))} left`);
+    // Calculate specific totals for this budget for the forecast
+    const budgetTotals = PPStore.totals(data, activeBudget.id);
+    setText('trend-forecast', `On track: ${PPFormat.money(Math.max(budgetTotals.remaining, 0))} left`);
+  }
+
+  function showNoBudgetState() {
+    const banner = document.getElementById('no-budget-banner');
+    if (banner) banner.classList.remove('hidden');
+
+    const btn = document.getElementById('btn-create-first-budget');
+    if (!btn || btn.dataset.bound === 'true') return;
+    btn.dataset.bound = 'true';
+    btn.addEventListener('click', () => {
+      const modal = document.getElementById('new-budget-modal');
+      if (modal) {
+        modal.classList.remove('hidden');
+      } else {
+        const headerBtn = document.getElementById('btn-new-budget');
+        if (headerBtn) headerBtn.click();
+      }
+    });
   }
 
   function render(data, user) {
-    const totals = PPStore.totals(data);
-    const first = ((data.user && data.user.fullName) || user.username).split(' ')[0];
+    const budgets = data.budgets || [];
+    const activeBudget = budgets[0];
+    const totals = PPStore.totals(data); // Active budget totals
+
+    const displayName = (data.user && data.user.full_name) || (user && user.username) || '';
+    const first = displayName.split(' ')[0];
     setText('greeting', `${greeting()}, ${cap(first)}!`);
-    if (data.budgets[0]) setText('budget-chip-label', `Budget from ${shortDate(data.budgets[0].startDate || data.budgets[0].createdAt)}`);
+
+    if (activeBudget) {
+      setText('budget-chip-label', `Budget from ${shortDate(activeBudget.startDate)}`);
+    } else {
+      setText('budget-chip-label', 'No budget yet');
+      showNoBudgetState();
+    }
 
     setText('remaining', PPFormat.money(totals.remaining));
     const pctUsed = totals.totalBudget > 0 ? (totals.totalSpent / totals.totalBudget) * 100 : 0;
@@ -337,26 +353,44 @@
     setText('total-budget', PPFormat.money(totals.totalBudget));
     setText('total-spent', PPFormat.money(totals.totalSpent));
     
-    const activeBudget = data.budgets[0];
     const activeExpenses = activeBudget ? data.expenses.filter(e => e.budgetId === activeBudget.id) : [];
     setText('total-spent-count', `${activeExpenses.length} expense${activeExpenses.length === 1 ? '' : 's'} logged`);
     
     setText('saved-to-goals', PPFormat.money(totals.totalSavedToGoals));
-    setText('saved-to-goals-note', data.goals.length ? `${data.goals.length} goal${data.goals.length === 1 ? '' : 's'} in progress` : 'No contributions yet this cycle');
+    setText('saved-to-goals-note', data.goals && data.goals.length ? `${data.goals.length} goal${data.goals.length === 1 ? '' : 's'} in progress` : 'No contributions yet this cycle');
 
-    renderCategories(data);
+    // Populate dropdown filters
+    const catFilter = document.getElementById('filter-category-budget');
+    const trendFilter = document.getElementById('filter-trend-budget');
+    
+    if (catFilter && trendFilter && budgets.length) {
+      const options = data.budgets.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
+      catFilter.innerHTML = options;
+      trendFilter.innerHTML = options;
+      
+      // Default to active budget
+      if (activeBudget) {
+        catFilter.value = activeBudget.id;
+        trendFilter.value = activeBudget.id;
+      }
+
+      catFilter.addEventListener('change', (e) => renderCategories(data, Number(e.target.value)));
+      trendFilter.addEventListener('change', (e) => renderTrend(data, Number(e.target.value)));
+    }
+
+    renderCategories(data, activeBudget ? activeBudget.id : null);
     renderRecent(data);
     renderGoals(data);
-    renderTrend(data, totals);
+    renderTrend(data, activeBudget ? activeBudget.id : null);
 
     const cg = document.getElementById('btn-create-goal');
     if (cg) cg.addEventListener('click', () => window.location.href = 'add.html#goal');
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('DOMContentLoaded', async () => {
     if (!PPStore.requireAuth('index.html')) return;
-    const data = PPStore.getData();
-    if (!data) return;
+    const data = await PPStore.getData();
+    if (!data) { PPUI.toast('Could not load your dashboard. Please try again.', 'error'); return; }
     render(data, PPStore.getUser());
   });
 })();

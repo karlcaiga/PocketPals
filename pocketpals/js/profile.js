@@ -1,12 +1,16 @@
 (function () {
-  document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('DOMContentLoaded', async () => {
     if (!PPStore.requireAuth('index.html')) return;
-    const data = PPStore.getData();
+    const data = await PPStore.getData();
+    if (!data) PPUI.toast('Could not load your profile from the server. Showing cached details.', 'error');
     
-    // Populate existing data
-    if (data.user) {
-      const fullName = data.user.fullName || 'Batman';
-      const email = data.user.email || 'batman@pocketpals.ph';
+    // Fallback logic to get the user data
+    const currentUser = (data && data.user) ? data.user : PPStore.getUser();
+    
+    if (currentUser) {
+      // Handle both backend snake_case and frontend camelCase
+      const fullName = currentUser.full_name || currentUser.fullName || currentUser.username || 'User';
+      const email = currentUser.email || 'user@pocketpals.ph';
       const initial = fullName.charAt(0).toUpperCase();
 
       document.getElementById('profile-name').value = fullName;
@@ -15,35 +19,45 @@
       document.getElementById('profile-display-name').textContent = fullName;
     }
 
-    // Handle submit
-    document.getElementById('profile-form').addEventListener('submit', (e) => {
+    document.getElementById('profile-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = document.getElementById('profile-name').value.trim();
       const email = document.getElementById('profile-email').value.trim();
       
       if (!name || !email) { PPUI.toast('Please fill all fields', 'error'); return; }
       
-      PPStore.updateProfile(data, { fullName: name, email });
-      PPStore.saveData(data);
-      PPUI.toast('Profile updated!', 'success');
-      
-      // Update UI immediately
-      document.getElementById('profile-avatar').textContent = name.charAt(0).toUpperCase();
-      document.getElementById('profile-display-name').textContent = name;
-      
-      // Give a moment before redirecting
-      setTimeout(() => window.location.href = 'dashboard.html', 1000);
+      await PPUI.withBusy(document.getElementById('btn-save-profile'), 'Saving…', async () => {
+        try {
+          await PPStore.updateProfile({ fullName: name, email });
+          PPUI.toast('Profile updated!', 'success');
+          
+          document.getElementById('profile-avatar').textContent = name.charAt(0).toUpperCase();
+          document.getElementById('profile-display-name').textContent = name;
+          
+          setTimeout(() => window.location.href = 'dashboard.html', 1000);
+        } catch (err) {
+          PPUI.toast(err.message, 'error');
+        }
+      });
     });
 
-    // Handle delete data
-    document.getElementById('btn-delete-data').addEventListener('click', () => {
-      if (confirm('WARNING: This will permanently delete your account, budget, and all history. Are you sure?')) {
-        if (confirm('This action cannot be undone. Click OK to confirm.')) {
-          const user = PPStore.getUser();
-          if (user) localStorage.removeItem(`pocketpals_v1:${user.username}`);
-          PPStore.logout();
-          window.location.href = 'index.html';
-        }
+    const deleteBtn = document.getElementById('btn-delete-data');
+    deleteBtn.addEventListener('click', async () => {
+      const confirmed = await PPUI.confirm(
+        'This permanently deletes your account, budgets, expenses, goals, and deleted items. This cannot be undone.'
+      );
+      if (!confirmed) return;
+
+      deleteBtn.disabled = true;
+      deleteBtn.textContent = 'Deleting…';
+      try {
+        await PPStore.deleteAccount();
+        PPUI.toast('Your account and all data were deleted.', 'success');
+        setTimeout(() => window.location.href = 'index.html', 900);
+      } catch (err) {
+        deleteBtn.disabled = false;
+        deleteBtn.textContent = 'Delete All My Data';
+        PPUI.toast(err.message, 'error');
       }
     });
   });
