@@ -7,6 +7,13 @@
     const switchLink = document.getElementById('auth-switch-link');
     let current = 'login';
 
+    // Forgot Password Modal Elements
+    const forgotModal = document.getElementById('forgot-modal');
+    const forgotForm = document.getElementById('forgot-form');
+    const btnForgot = document.getElementById('btn-forgot-password');
+    const btnCloseForgot = document.getElementById('btn-close-forgot');
+    const btnCancelForgot = document.getElementById('btn-cancel-forgot');
+
     function setTab(tab) {
       current = tab;
       tabs.forEach(t => {
@@ -33,10 +40,7 @@
       btn.addEventListener('click', () => {
         const input = document.getElementById(btn.dataset.togglePassword);
         if (!input) return;
-        const show = input.type === 'password';
-        input.type = show ? 'text' : 'password';
-        btn.setAttribute('aria-pressed', String(show));
-        btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        input.type = input.type === 'password' ? 'text' : 'password';
       });
     });
 
@@ -69,30 +73,27 @@
       
       if (!username || !password) { PPUI.toast('Enter username and password', 'error'); return; }
 
-      await PPUI.withBusy(document.getElementById('btn-login-submit'), 'Logging in…', async () => {
-        try {
-          const response = await fetch('http://127.0.0.1:3000/api/auth/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, password })
-          });
+      try {
+        const response = await fetch('http://127.0.0.1:3000/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
 
-          const data = await response.json().catch(() => ({}));
+        const data = await response.json();
 
-          if (!response.ok) {
-            PPUI.toast(data.error || 'Login failed', 'error');
-            return;
-          }
-
-          // Save token and EXACT user data from backend (including email)
-          localStorage.setItem('pocketpals_token', data.token);
-          localStorage.setItem('pocketpals_user', JSON.stringify(data.user));
-          
-          window.location.href = 'dashboard.html';
-        } catch (err) {
-          PPUI.toast('Cannot connect to server', 'error');
+        if (!response.ok) {
+          PPUI.toast(data.error || 'Login failed', 'error');
+          return;
         }
-      });
+
+        localStorage.setItem('pocketpals_token', data.token);
+        localStorage.setItem('pocketpals_user', JSON.stringify(data.user));
+        
+        window.location.href = 'dashboard.html';
+      } catch (err) {
+        PPUI.toast('Cannot connect to server', 'error');
+      }
     });
 
     // --- REAL REGISTER ---
@@ -108,28 +109,74 @@
       if (password !== confirm) { PPUI.toast('Passwords do not match', 'error'); return; }
       if (password.length < 8) { PPUI.toast('Password must be at least 8 characters', 'error'); return; }
 
-      await PPUI.withBusy(document.getElementById('btn-register-submit'), 'Creating account…', async () => {
-        try {
-          const response = await fetch('http://127.0.0.1:3000/api/auth/register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ fullName, email, username, password })
-          });
+      try {
+        const response = await fetch('http://127.0.0.1:3000/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fullName, email, username, password })
+        });
 
-          const data = await response.json().catch(() => ({}));
+        const data = await response.json();
 
-          if (!response.ok) {
-            PPUI.toast(data.error || 'Registration failed', 'error');
-            return;
-          }
-
-          PPUI.toast('Account created! Please log in.', 'success');
-          setTab('login'); // Switch to login tab
-          document.getElementById('login-username').focus();
-        } catch (err) {
-          PPUI.toast('Cannot connect to server', 'error');
+        if (!response.ok) {
+          PPUI.toast(data.error || 'Registration failed', 'error');
+          return;
         }
-      });
+
+        PPUI.toast('Account created! Please log in.', 'success');
+        setTab('login'); 
+      } catch (err) {
+        PPUI.toast('Cannot connect to server', 'error');
+      }
+    });
+
+    // --- FORGOT PASSWORD MODAL LOGIC ---
+    const openForgotModal = () => {
+      forgotModal.classList.remove('hidden');
+      forgotModal.classList.add('flex'); // <-- FIX: Add flex to center it
+    };
+    
+    const closeForgotModal = () => {
+      forgotModal.classList.add('hidden');
+      forgotModal.classList.remove('flex'); // <-- FIX: Remove flex to hide it
+      forgotForm.reset();
+    };
+
+    btnForgot.addEventListener('click', openForgotModal);
+    btnCloseForgot.addEventListener('click', closeForgotModal);
+    btnCancelForgot.addEventListener('click', closeForgotModal);
+    
+    forgotModal.addEventListener('click', (e) => {
+      if (e.target === forgotModal) closeForgotModal();
+    });
+
+    forgotForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('forgot-username').value.trim();
+      const newPassword = document.getElementById('forgot-new-password').value;
+
+      if (!username || !newPassword) { PPUI.toast('Fill in all fields', 'error'); return; }
+      if (newPassword.length < 8) { PPUI.toast('Password must be at least 8 characters', 'error'); return; }
+
+      try {
+        const response = await fetch('http://127.0.0.1:3000/api/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, newPassword })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          PPUI.toast(data.error || 'Reset failed', 'error');
+          return;
+        }
+
+        PPUI.toast('Password reset successfully!', 'success');
+        closeForgotModal();
+      } catch (err) {
+        PPUI.toast('Cannot connect to server', 'error');
+      }
     });
   });
 })();

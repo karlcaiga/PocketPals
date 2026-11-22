@@ -1042,6 +1042,10 @@ body {
   z-index: 10000;
 }
 
+.z-\[9999\] {
+  z-index: 9999;
+}
+
 .mx-auto {
   margin-left: auto;
   margin-right: auto;
@@ -1403,6 +1407,10 @@ body {
 
 .max-w-md {
   max-width: 28rem;
+}
+
+.max-w-sm {
+  max-width: 24rem;
 }
 
 .max-w-xl {
@@ -2700,11 +2708,6 @@ body {
   color: rgb(6 95 70 / 0.8);
 }
 
-.text-forest {
-  --tw-text-opacity: 1;
-  color: rgb(28 75 56 / var(--tw-text-opacity, 1));
-}
-
 .text-gray-400 {
   --tw-text-opacity: 1;
   color: rgb(156 163 175 / var(--tw-text-opacity, 1));
@@ -3243,10 +3246,6 @@ body {
 
 .focus\:ring-emerald-600\/30:focus {
   --tw-ring-color: rgb(5 150 105 / 0.3);
-}
-
-.focus\:ring-forest\/20:focus {
-  --tw-ring-color: rgb(28 75 56 / 0.2);
 }
 
 .focus\:ring-offset-0:focus {

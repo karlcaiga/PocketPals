@@ -76,4 +76,33 @@ router.post('/login', async (req, res) => {
   }
 });
 
+// --- RESET PASSWORD ROUTE ---
+router.post('/reset-password', async (req, res) => {
+  try {
+    const { username, newPassword } = req.body;
+
+    if (!username || !newPassword) {
+      return res.status(400).json({ error: 'Username and new password are required.' });
+    }
+
+    // 1. Check if user exists
+    const [users] = await db.query('SELECT * FROM users WHERE username = ? OR email = ?', [username, username]);
+    if (users.length === 0) {
+      return res.status(404).json({ error: 'No account found with that username.' });
+    }
+
+    // 2. Hash the new password
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(newPassword, salt);
+
+    // 3. Update the database
+    await db.query('UPDATE users SET password_hash = ? WHERE id = ?', [passwordHash, users[0].id]);
+
+    res.json({ message: 'Password updated successfully.' });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Server error during password reset.' });
+  }
+});
+
 module.exports = router;
