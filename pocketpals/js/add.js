@@ -46,7 +46,13 @@
     activateTab(initialTab);
 
     const dateInput = document.getElementById('ex-date');
-    if (dateInput) dateInput.value = PPFormat.iso(new Date());
+    const todayIso = PPFormat.iso(new Date());
+    const activeStart = data.budgets && data.budgets[0] ? data.budgets[0].startDate : '';
+    if (dateInput) {
+      dateInput.value = todayIso;
+      dateInput.max = todayIso;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(activeStart || '')) dateInput.min = activeStart;
+    }
     
     // ADD EXPENSE
     document.getElementById('expense-form').addEventListener('submit', async (e) => {
@@ -55,13 +61,24 @@
         PPUI.toast('Create a budget first before adding expenses.', 'error');
         return;
       }
+
+      const date = dateInput ? dateInput.value : '';
+      if (date > PPFormat.iso(new Date())) {
+        PPUI.toast('Expense date cannot be in the future.', 'error');
+        return;
+      }
+      if (activeStart && /^\d{4}-\d{2}-\d{2}$/.test(activeStart) && date < activeStart) {
+        PPUI.toast(`Expense date cannot be before your budget start date (${PPFormat.date(activeStart)}).`, 'error');
+        return;
+      }
+
       await PPUI.withBusy(document.getElementById('btn-expense-submit'), 'Adding…', async () => {
         try {
           await PPStore.addExpense(data, {
             amount: document.getElementById('ex-amount').value,
             name: document.getElementById('ex-desc').value,
             category: document.getElementById('ex-category').value,
-            date: document.getElementById('ex-date').value
+            date
           });
           PPUI.toast('Expense added!', 'success');
           setTimeout(() => window.location.href = 'dashboard.html', 600);
@@ -122,10 +139,21 @@
           return;
         }
 
-        if (amt > spendable) {
-          const over = amt - spendable;
-          const proceed = await PPUI.confirm(`This transfer exceeds your spendable balance by ${PPFormat.money(over)}. Your budget will go negative. Continue?`);
-          if (!proceed) return;
+        const selectedGoal = data.goals.find(g => String(g.id) === String(goalId));
+        if (!selectedGoal) {
+          PPUI.toast('Choose a goal to save toward.', 'error');
+          return;
+        }
+
+        const leftToSave = Number(selectedGoal.target) - Number(selectedGoal.saved);
+        if (amt - leftToSave > 0.005) {
+          PPUI.toast(`That is more than what is left to save for ${selectedGoal.name} (${PPFormat.money(Math.max(leftToSave, 0))}).`, 'error');
+          return;
+        }
+
+        if (amt - spendable > 0.005) {
+          PPUI.toast(`That is more than your remaining budget (${PPFormat.money(Math.max(spendable, 0))}).`, 'error');
+          return;
         }
 
         const activeBudgetId = data.budgets[0].id;

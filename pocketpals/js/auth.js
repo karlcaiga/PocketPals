@@ -13,6 +13,18 @@
     const btnForgot = document.getElementById('btn-forgot-password');
     const btnCloseForgot = document.getElementById('btn-close-forgot');
     const btnCancelForgot = document.getElementById('btn-cancel-forgot');
+    const btnForgotSubmit = document.getElementById('btn-forgot-submit');
+    const btnLoginSubmit = document.getElementById('btn-login-submit');
+    const btnRegisterSubmit = document.getElementById('btn-register-submit');
+    const rememberMe = document.getElementById('remember-me');
+    const forgotNewPassword = document.getElementById('forgot-new-password');
+    const forgotConfirmPassword = document.getElementById('forgot-confirm-password');
+    const btnToggleForgotPassword = document.getElementById('btn-toggle-forgot-password');
+    const pageRegions = [document.querySelector('header'), document.querySelector('main'), document.querySelector('footer')]
+      .filter(Boolean)
+      .map((el) => ({ el, ariaHidden: el.getAttribute('aria-hidden') }));
+    let forgotTrap = null;
+    let previousBodyOverflow = '';
 
     function setTab(tab) {
       current = tab;
@@ -41,6 +53,9 @@
         const input = document.getElementById(btn.dataset.togglePassword);
         if (!input) return;
         input.type = input.type === 'password' ? 'text' : 'password';
+        const visible = input.type === 'text';
+        btn.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+        if (btn.hasAttribute('aria-pressed')) btn.setAttribute('aria-pressed', String(visible));
       });
     });
 
@@ -73,27 +88,28 @@
       
       if (!username || !password) { PPUI.toast('Enter username and password', 'error'); return; }
 
-      try {
-        const response = await fetch('http://127.0.0.1:3000/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
-        });
+      await PPUI.withBusy(btnLoginSubmit, 'Logging in…', async () => {
+        try {
+          const response = await fetch('http://127.0.0.1:3000/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+          });
 
-        const data = await response.json();
+          const data = await response.json();
 
-        if (!response.ok) {
-          PPUI.toast(data.error || 'Login failed', 'error');
-          return;
+          if (!response.ok) {
+            PPUI.toast(data.error || 'Login failed', 'error');
+            return;
+          }
+
+          PPStore.saveSession(data.token, data.user, rememberMe ? rememberMe.checked : true);
+
+          window.location.href = 'dashboard.html';
+        } catch (err) {
+          PPUI.toast('Cannot connect to server', 'error');
         }
-
-        localStorage.setItem('pocketpals_token', data.token);
-        localStorage.setItem('pocketpals_user', JSON.stringify(data.user));
-        
-        window.location.href = 'dashboard.html';
-      } catch (err) {
-        PPUI.toast('Cannot connect to server', 'error');
-      }
+      });
     });
 
     // --- REAL REGISTER ---
@@ -109,37 +125,71 @@
       if (password !== confirm) { PPUI.toast('Passwords do not match', 'error'); return; }
       if (password.length < 8) { PPUI.toast('Password must be at least 8 characters', 'error'); return; }
 
-      try {
-        const response = await fetch('http://127.0.0.1:3000/api/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fullName, email, username, password })
-        });
+      await PPUI.withBusy(btnRegisterSubmit, 'Creating account…', async () => {
+        try {
+          const response = await fetch('http://127.0.0.1:3000/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fullName, email, username, password })
+          });
 
-        const data = await response.json();
+          const data = await response.json();
 
-        if (!response.ok) {
-          PPUI.toast(data.error || 'Registration failed', 'error');
-          return;
+          if (!response.ok) {
+            PPUI.toast(data.error || 'Registration failed', 'error');
+            return;
+          }
+
+          PPUI.toast('Account created! Please log in.', 'success');
+          setTab('login');
+        } catch (err) {
+          PPUI.toast('Cannot connect to server', 'error');
         }
-
-        PPUI.toast('Account created! Please log in.', 'success');
-        setTab('login'); 
-      } catch (err) {
-        PPUI.toast('Cannot connect to server', 'error');
-      }
+      });
     });
 
     // --- FORGOT PASSWORD MODAL LOGIC ---
-    const openForgotModal = () => {
-      forgotModal.classList.remove('hidden');
-      forgotModal.classList.add('flex'); // <-- FIX: Add flex to center it
+    const setBackgroundHidden = (hidden) => {
+      pageRegions.forEach(({ el, ariaHidden }) => {
+        if (hidden) {
+          el.setAttribute('aria-hidden', 'true');
+        } else if (ariaHidden === null) {
+          el.removeAttribute('aria-hidden');
+        } else {
+          el.setAttribute('aria-hidden', ariaHidden);
+        }
+      });
     };
-    
+
+    const resetForgotPasswordToggle = () => {
+      if (!forgotNewPassword || !btnToggleForgotPassword) return;
+      forgotNewPassword.type = 'password';
+      btnToggleForgotPassword.setAttribute('aria-pressed', 'false');
+      btnToggleForgotPassword.setAttribute('aria-label', 'Show password');
+    };
+
     const closeForgotModal = () => {
+      if (forgotModal.classList.contains('hidden')) return;
+      setBackgroundHidden(false);
+      if (forgotTrap) { forgotTrap.release(); forgotTrap = null; }
       forgotModal.classList.add('hidden');
-      forgotModal.classList.remove('flex'); // <-- FIX: Remove flex to hide it
+      forgotModal.classList.remove('flex');
+      forgotModal.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = previousBodyOverflow;
       forgotForm.reset();
+      resetForgotPasswordToggle();
+    };
+
+    const openForgotModal = () => {
+      if (!forgotModal.classList.contains('hidden')) return;
+      forgotModal.classList.remove('hidden');
+      forgotModal.classList.add('flex');
+      forgotModal.setAttribute('aria-hidden', 'false');
+      setBackgroundHidden(true);
+      previousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      forgotTrap = PPUI.trapFocus(forgotModal, closeForgotModal);
+      forgotTrap.focusFirst('#forgot-username');
     };
 
     btnForgot.addEventListener('click', openForgotModal);
@@ -153,30 +203,49 @@
     forgotForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const username = document.getElementById('forgot-username').value.trim();
-      const newPassword = document.getElementById('forgot-new-password').value;
+      const newPassword = forgotNewPassword.value;
+      const confirmPassword = forgotConfirmPassword.value;
 
-      if (!username || !newPassword) { PPUI.toast('Fill in all fields', 'error'); return; }
-      if (newPassword.length < 8) { PPUI.toast('Password must be at least 8 characters', 'error'); return; }
-
-      try {
-        const response = await fetch('http://127.0.0.1:3000/api/auth/reset-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, newPassword })
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          PPUI.toast(data.error || 'Reset failed', 'error');
-          return;
-        }
-
-        PPUI.toast('Password reset successfully!', 'success');
-        closeForgotModal();
-      } catch (err) {
-        PPUI.toast('Cannot connect to server', 'error');
+      if (!username || !newPassword || !confirmPassword) {
+        PPUI.toast('Fill in all fields', 'error');
+        return;
       }
+      if (newPassword !== confirmPassword) {
+        PPUI.toast('Passwords do not match', 'error');
+        forgotConfirmPassword.focus();
+        return;
+      }
+      if (newPassword.length < 8) {
+        PPUI.toast('Password must be at least 8 characters', 'error');
+        forgotNewPassword.focus();
+        return;
+      }
+
+      await PPUI.withBusy(btnForgotSubmit, 'Resetting…', async () => {
+        try {
+          const response = await fetch('http://127.0.0.1:3000/api/auth/reset-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, newPassword })
+          });
+
+          const data = await response.json();
+
+          if (!response.ok) {
+            PPUI.toast(data.error || 'Reset failed', 'error');
+            return;
+          }
+
+          PPUI.toast('Password reset successfully!', 'success');
+          closeForgotModal();
+        } catch (err) {
+          PPUI.toast('Cannot connect to server', 'error');
+        }
+      });
+
+      // Disabling the submit button can drop keyboard focus; keep it in the
+      // dialog when the request failed and the modal is still open.
+      if (btnForgotSubmit && !forgotModal.classList.contains('hidden')) btnForgotSubmit.focus();
     });
   });
 })();

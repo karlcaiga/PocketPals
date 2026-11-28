@@ -41,7 +41,7 @@
     
     const budgets = data.budgets || [];
     const activeBudget = budgets.find(b => b.id === budgetId) || budgets[0];
-    const activeExpenses = activeBudget ? data.expenses.filter(e => e.budgetId === activeBudget.id) : [];
+    const activeExpenses = activeBudget ? PPStore.expensesInCycle(data, activeBudget.id) : [];
 
     setText('category-total', PPFormat.money(total));
     setText('category-count', `${activeExpenses.length} item${activeExpenses.length === 1 ? '' : 's'}`);
@@ -116,7 +116,8 @@
     }
     
     host.innerHTML = data.goals.map(g => {
-      const pct = g.target ? Math.min((g.saved / g.target) * 100, 100) : 0;
+      const pct = g.target ? Math.max((g.saved / g.target) * 100, 0) : 0;
+      const barPct = Math.min(pct, 100);
       return `
         <div class="flex items-center justify-between gap-4 p-3 rounded-xl border border-slate-100 hover:bg-slate-50 transition">
           <div class="flex items-center gap-3 min-w-0">
@@ -130,7 +131,7 @@
           </div>
           <div class="flex items-center gap-4 shrink-0">
             <div class="w-24">
-              <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden"><div class="bg-teal-500 h-full rounded-full" style="width:${pct}%"></div></div>
+              <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden"><div class="bg-teal-500 h-full rounded-full" style="width:${barPct}%"></div></div>
               <p class="text-[10px] text-right text-slate-400 mt-1">${pct.toFixed(0)}%</p>
             </div>
             <div class="flex items-center gap-1">
@@ -193,7 +194,7 @@
       return;
     }
 
-    const activeExpenses = data.expenses.filter(e => e.budgetId === activeBudget.id);
+    const activeExpenses = PPStore.expensesInCycle(data, activeBudget.id);
     
     const today = new Date();
     today.setHours(23, 59, 59, 999);

@@ -21,6 +21,11 @@ const toPositiveNumber = (v) => {
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
+// Compare money values without failing on floating-point representation of
+// DECIMAL columns (e.g. 0.1 + 0.2).
+const exceedsMoney = (amount, available) => amount - available > 0.005;
+const formatMoney = (n) => (Math.round(Math.max(n, 0) * 100) / 100).toFixed(2);
+
 const isValidDate = (v) => {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const d = new Date(`${v}T00:00:00Z`);
@@ -30,6 +35,16 @@ const isValidDate = (v) => {
 const localToday = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// MySQL returns DATE columns as Date objects (and occasionally as strings,
+// depending on the driver settings), so normalise to YYYY-MM-DD for
+// string comparisons that are safe in the server's local timezone.
+const toDateString = (value) => {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+  }
+  return typeof value === 'string' ? value.slice(0, 10) : '';
 };
 
 const logError = (label, error) => console.error(`[data] ${label}:`, error);
@@ -82,12 +97,20 @@ router.post('/expenses', async (req, res) => {
     const value = toPositiveNumber(amount);
     if (value === null) return res.status(400).json({ error: 'Amount must be greater than zero.' });
     if (!isValidDate(date)) return res.status(400).json({ error: 'Please provide a valid date.' });
+    if (date > localToday()) {
+      return res.status(400).json({ error: 'Expense date cannot be in the future.' });
+    }
 
     const budgetIdValue = toId(budgetId);
     if (!budgetIdValue) return res.status(400).json({ error: 'No active budget found. Create a budget first.' });
 
-    const [budgets] = await db.query('SELECT id FROM budgets WHERE id = ? AND user_id = ?', [budgetIdValue, req.user.id]);
+    const [budgets] = await db.query('SELECT id, start_date FROM budgets WHERE id = ? AND user_id = ?', [budgetIdValue, req.user.id]);
     if (budgets.length === 0) return res.status(404).json({ error: 'Budget not found.' });
+
+    const budgetStart = toDateString(budgets[0].start_date);
+    if (budgetStart && date < budgetStart) {
+      return res.status(400).json({ error: `Expense date cannot be before the budget start date (${budgetStart}).` });
+    }
 
     await db.query(
       'INSERT INTO expenses (user_id, budget_id, category, description, amount, expense_date) VALUES (?, ?, ?, ?, ?, ?)',
@@ -166,6 +189,9 @@ router.post('/budgets', async (req, res) => {
     if (startDate != null && !isValidDate(startDate)) {
       return res.status(400).json({ error: 'Please provide a valid start date.' });
     }
+    if (startDate != null && startDate > localToday()) {
+      return res.status(400).json({ error: 'Budget start date cannot be in the future.' });
+    }
 
     await db.query(
       'INSERT INTO budgets (user_id, name, amount_limit, start_date) VALUES (?, ?, ?, ?)',
@@ -215,7 +241,7 @@ router.put('/goals/:id/save', async (req, res) => {
     await conn.beginTransaction();
 
     const [goals] = await conn.query(
-      'SELECT id FROM goals WHERE id = ? AND user_id = ? FOR UPDATE',
+      'SELECT id, saved_amount, target_amount FROM goals WHERE id = ? AND user_id = ? FOR UPDATE',
       [goalId, req.user.id]
     );
     if (goals.length === 0) {
@@ -224,7 +250,7 @@ router.put('/goals/:id/save', async (req, res) => {
     }
 
     const [budgets] = await conn.query(
-      'SELECT id FROM budgets WHERE id = ? AND user_id = ? FOR UPDATE',
+      'SELECT id, amount_limit, start_date FROM budgets WHERE id = ? AND user_id = ? FOR UPDATE',
       [budgetId, req.user.id]
     );
     if (budgets.length === 0) {
@@ -232,6 +258,36 @@ router.put('/goals/:id/save', async (req, res) => {
       return res.status(404).json({ error: 'Budget not found.' });
     }
 
+    const remainingTarget = Number(goals[0].target_amount) - Number(goals[0].saved_amount);
+    if (exceedsMoney(amount, remainingTarget)) {
+      await conn.rollback();
+      return res.status(400).json({
+        error: `Amount exceeds what is left to save for this goal (${formatMoney(remainingTarget)}).`
+      });
+    }
+
+    // amount_limit already excludes money moved to goals earlier, so subtract
+    // this cycle's expenses to get the amount that can still be moved.
+    const [spentRows] = await conn.query(
+      `SELECT COALESCE(SUM(amount), 0) AS spent FROM expenses
+       WHERE user_id = ? AND budget_id = ? AND deleted_at IS NULL
+         AND expense_date >= ? AND expense_date <= ?`,
+      [req.user.id, budgetId, toDateString(budgets[0].start_date), localToday()]
+    );
+    const remainingBudget = Number(budgets[0].amount_limit) - Number(spentRows[0].spent);
+    if (exceedsMoney(amount, remainingBudget)) {
+      await conn.rollback();
+      return res.status(400).json({
+        error: `Amount exceeds your remaining budget (${formatMoney(remainingBudget)}).`
+      });
+    }
+
+    // Record which budget funded this goal so deleting the goal refunds the
+    // correct cycle even after the user starts new budgets.
+    await conn.query(
+      'INSERT INTO goal_contributions (user_id, goal_id, budget_id, amount) VALUES (?, ?, ?, ?)',
+      [req.user.id, goalId, budgetId, amount]
+    );
     await conn.query(
       'UPDATE goals SET saved_amount = saved_amount + ? WHERE id = ? AND user_id = ?',
       [amount, goalId, req.user.id]
@@ -305,7 +361,26 @@ router.delete('/goals/:id', async (req, res) => {
     }
 
     const savedAmount = Number(goals[0].saved_amount);
-    if (savedAmount > 0) {
+
+    // Refund each contribution to the budget that actually funded it.
+    const [contributions] = await conn.query(
+      'SELECT budget_id, amount FROM goal_contributions WHERE goal_id = ? AND user_id = ? FOR UPDATE',
+      [goalId, req.user.id]
+    );
+    let refunded = 0;
+    for (const contribution of contributions) {
+      const contributionAmount = Number(contribution.amount);
+      await conn.query(
+        'UPDATE budgets SET amount_limit = amount_limit + ? WHERE id = ? AND user_id = ?',
+        [contributionAmount, contribution.budget_id, req.user.id]
+      );
+      refunded += contributionAmount;
+    }
+
+    // Goals created before contribution tracking have no ledger rows. Refund
+    // any unmatched remainder to the latest budget as a best effort.
+    const remainder = savedAmount - refunded;
+    if (remainder > 0.005) {
       const [budgets] = await conn.query(
         'SELECT id FROM budgets WHERE user_id = ? ORDER BY id DESC LIMIT 1 FOR UPDATE',
         [req.user.id]
@@ -313,11 +388,12 @@ router.delete('/goals/:id', async (req, res) => {
       if (budgets.length > 0) {
         await conn.query(
           'UPDATE budgets SET amount_limit = amount_limit + ? WHERE id = ? AND user_id = ?',
-          [savedAmount, budgets[0].id, req.user.id]
+          [remainder, budgets[0].id, req.user.id]
         );
       }
     }
 
+    await conn.query('DELETE FROM goal_contributions WHERE goal_id = ? AND user_id = ?', [goalId, req.user.id]);
     await conn.query('DELETE FROM goals WHERE id = ? AND user_id = ?', [goalId, req.user.id]);
 
     await conn.commit();

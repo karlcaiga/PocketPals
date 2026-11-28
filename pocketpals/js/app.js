@@ -36,7 +36,7 @@
     const nav = document.body.getAttribute('data-nav') || 'dashboard';
     const user = PPStore.getUser();
     const data = await PPStore.getData();
-    // Prioritize DB full_name, fallback to localStorage, then username
+    // Prioritize DB full_name, fallback to stored session, then username
     const name = (data && data.user && data.user.full_name) || (user && user.fullName) || cap(user.username);
     const initial = name.charAt(0).toUpperCase();
 
@@ -148,7 +148,7 @@
                 </div>
                 <div class="pt-2 flex justify-end gap-2">
                   <button type="button" id="btn-cancel-edit-goal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
-                  <button type="submit" id="btn-goal-submit" class="px-5 py-2 rounded-xl bg-brand-600 text-white text-sm font-bold shadow-md hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed transition">Save Changes</button>
+                  <button type="submit" id="btn-edit-goal-submit" class="px-5 py-2 rounded-xl bg-brand-600 text-white text-sm font-bold shadow-md hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed transition">Save Changes</button>
                 </div>
               </form>
             </div>
@@ -235,7 +235,7 @@
       
       document.getElementById('edit-goal-form').addEventListener('submit', async (e) => {
         e.preventDefault();
-        await PPUI.withBusy(document.getElementById('btn-goal-submit'), 'Saving…', async () => {
+        await PPUI.withBusy(document.getElementById('btn-edit-goal-submit'), 'Saving…', async () => {
           try {
             await PPStore.updateGoal(document.getElementById('eg-id').value, {
               name: document.getElementById('eg-name').value,

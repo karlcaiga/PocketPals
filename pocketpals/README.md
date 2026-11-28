@@ -58,7 +58,7 @@ pocketpals-newdesign/
 mysql -u root -p < server/schema.sql
 ```
 
-This creates the `pocketpals` database and the `users`, `budgets`, `expenses`, and `goals` tables (see `server/schema.sql`). If you use an existing database, create a MySQL user for it instead of editing the script.
+This creates the `pocketpals` database and the `users`, `budgets`, `expenses`, `goals`, and `goal_contributions` tables (see `server/schema.sql`). If you use an existing database, create the `goal_contributions` table from that file before running this version, then create a MySQL user for the database instead of editing the script.
 
 ### 2. Configure the backend
 
@@ -74,6 +74,7 @@ Open `server/.env` and fill in your MySQL credentials and a long random `JWT_SEC
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | MySQL connection |
 | `JWT_SECRET` | Signing key for auth tokens — must be long and private |
 | `PORT` | API port (defaults to `3000`) |
+| `CORS_ORIGINS` | Optional comma-separated frontend origins; defaults to localhost/127.0.0.1 on any port |
 
 `.env` is git-ignored; never commit it.
 
@@ -134,8 +135,8 @@ All `/api/data/*` routes require `Authorization: Bearer <token>`.
 ## 📝 Notes & Limitations
 
 - **Trash retention** is enforced lazily: expired items are purged on the next `GET /api/data` for that user, not by a background scheduler.
-- **Token revocation:** deleting an account removes its data and user row, but an already-issued JWT remains cryptographically valid until it expires (7 days). There is no token blacklist.
-- **CORS** is fully open (`cors()` with no origin allowlist) to keep local development simple; restrict it before deploying.
+- **Token revocation:** every authenticated request confirms the user still exists, so tokens for deleted accounts are rejected immediately. Tokens are not otherwise revocable before their 7-day expiry (there is no token blacklist).
+- **CORS** uses an allowlist: set `CORS_ORIGINS` to your frontend origin(s) in production. When unset, only `localhost`/`127.0.0.1` origins (any port) are permitted.
 - Amounts use `DECIMAL(12,2)`; the API rejects zero, negative, and non-numeric amounts.
 
 ## ✨ Page Features

@@ -3,11 +3,31 @@
   const USER_KEY = 'pocketpals_user';
   const API_URL = 'http://127.0.0.1:3000/api'; 
 
-  const getUser = () => { try { const r = localStorage.getItem(USER_KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; } };
-  const getToken = () => localStorage.getItem(TOKEN_KEY);
-  const setUser = (u) => localStorage.setItem(USER_KEY, JSON.stringify(u));
-  
-  function logout() { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY); }
+  const readUser = (storage) => {
+    try { const r = storage.getItem(USER_KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+  };
+  const getUser = () => readUser(localStorage) || readUser(sessionStorage);
+  const getToken = () => localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+  const activeStorage = () => (localStorage.getItem(TOKEN_KEY) ? localStorage : sessionStorage);
+  const setUser = (u) => activeStorage().setItem(USER_KEY, JSON.stringify(u));
+
+  // Checked "Keep me signed in" persists across browser restarts; unchecked
+  // keeps the session only for the current tab.
+  function saveSession(token, user, remember) {
+    const target = remember ? localStorage : sessionStorage;
+    const other = remember ? sessionStorage : localStorage;
+    other.removeItem(TOKEN_KEY);
+    other.removeItem(USER_KEY);
+    target.setItem(TOKEN_KEY, token);
+    target.setItem(USER_KEY, JSON.stringify(user));
+  }
+
+  function logout() {
+    [localStorage, sessionStorage].forEach((storage) => {
+      storage.removeItem(TOKEN_KEY);
+      storage.removeItem(USER_KEY);
+    });
+  }
 
   function isTokenExpired(token) {
     try {
@@ -67,13 +87,29 @@
     } catch (error) { console.error(error); return null; }
   }
 
+  // The active budget runs from its start date through today. Expenses dated
+  // outside that window must not reduce the remaining balance or appear in the
+  // dashboard totals, otherwise the numbers disagree with the trend chart.
+  function expensesInCycle(data, budgetId = null) {
+    if (!data || !data.budgets || !data.budgets.length || !data.expenses) return [];
+    const activeBudget = budgetId ? data.budgets.find(b => b.id === budgetId) : data.budgets[0];
+    if (!activeBudget) return [];
+    const start = /^\d{4}-\d{2}-\d{2}$/.test(activeBudget.startDate || '') ? activeBudget.startDate : '';
+    const today = PPFormat.iso(new Date());
+    return data.expenses.filter(e =>
+      e.budgetId === activeBudget.id &&
+      (!start || (e.date || '') >= start) &&
+      (e.date || '') <= today
+    );
+  }
+
   function totals(data, budgetId = null) {
     if (!data || !data.budgets || !data.budgets.length) return { totalBudget: 0, totalSpent: 0, remaining: 0, totalSavedToGoals: 0 };
     const activeBudget = budgetId ? data.budgets.find(b => b.id === budgetId) : data.budgets[0];
     if (!activeBudget) return { totalBudget: 0, totalSpent: 0, remaining: 0, totalSavedToGoals: 0 };
 
     const totalBudget = Number(activeBudget.limit || 0);
-    const totalSpent = data.expenses.filter(e => e.budgetId === activeBudget.id).reduce((s, e) => s + Number(e.amount || 0), 0);
+    const totalSpent = expensesInCycle(data, activeBudget.id).reduce((s, e) => s + Number(e.amount || 0), 0);
     const totalSavedToGoals = data.goals.reduce((s, g) => s + Number(g.saved || 0), 0);
     return { totalBudget, totalSpent, remaining: totalBudget - totalSpent, totalSavedToGoals };
   }
@@ -83,20 +119,15 @@
     const map = {};
     const defaultCats = ['Food', 'Transportation', 'School', 'Utilities', 'Shopping', 'Others'];
     defaultCats.forEach(c => { map[c] = 0; });
-    
-    const activeBudget = budgetId ? data.budgets.find(b => b.id === budgetId) : data.budgets[0];
-    const activeExpenses = activeBudget ? data.expenses.filter(e => e.budgetId === activeBudget.id) : [];
-    
-    activeExpenses.forEach(e => { const c = e.category || 'Others'; map[c] = (map[c] || 0) + Number(e.amount || 0); });
+
+    expensesInCycle(data, budgetId).forEach(e => { const c = e.category || 'Others'; map[c] = (map[c] || 0) + Number(e.amount || 0); });
     const total = Object.values(map).reduce((s, v) => s + v, 0);
     return Object.entries(map).map(([name, amount]) => ({ name, amount, pct: total ? (amount / total) * 100 : 0 })).sort((a, b) => b.amount - a.amount);
   }
 
   function recentExpenses(data, n = 5) {
     if (!data || !data.expenses) return [];
-    const activeBudget = data.budgets[0];
-    const activeExpenses = activeBudget ? data.expenses.filter(e => e.budgetId === activeBudget.id) : [];
-    return [...activeExpenses].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, n);
+    return [...expensesInCycle(data)].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, n);
   }
 
   async function handleResponse(response) {
@@ -211,8 +242,8 @@
   }
 
   window.PPStore = {
-    getUser, requireAuth, logout, getData,
-    totals, spendingByCategory, recentExpenses,
+    getUser, requireAuth, logout, saveSession, getData,
+    totals, spendingByCategory, recentExpenses, expensesInCycle,
     addExpense, addGoal, saveToGoal, addBudget,
     deleteGoal, updateGoal, deleteExpense, restoreExpense, permanentlyDeleteExpense,
     updateProfile, deleteAccount

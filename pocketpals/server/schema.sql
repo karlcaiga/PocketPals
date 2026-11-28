@@ -63,3 +63,18 @@ CREATE TABLE IF NOT EXISTS goals (
   KEY idx_goals_user (user_id),
   CONSTRAINT fk_goals_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS goal_contributions (
+  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id      INT UNSIGNED NOT NULL,
+  goal_id      INT UNSIGNED NOT NULL,
+  budget_id    INT UNSIGNED NOT NULL,
+  amount       DECIMAL(12,2) NOT NULL,
+  created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_goal_contributions_goal (goal_id),
+  KEY idx_goal_contributions_budget (budget_id),
+  CONSTRAINT fk_goal_contributions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_goal_contributions_goal FOREIGN KEY (goal_id) REFERENCES goals (id) ON DELETE CASCADE,
+  CONSTRAINT fk_goal_contributions_budget FOREIGN KEY (budget_id) REFERENCES budgets (id) ON DELETE CASCADE
+) ENGINE=InnoDB;

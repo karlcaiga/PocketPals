@@ -9,8 +9,9 @@
       return;
     }
     const totals = PPStore.totals(data);
+    const inCycle = PPStore.expensesInCycle(data);
 
-    if (!data.expenses.length) {
+    if (!inCycle.length) {
       document.getElementById('stat-avg').textContent = '₱0.00';
       document.getElementById('stat-total').textContent = '0 Items';
       return;
@@ -21,10 +22,10 @@
     const avgDaily = totals.totalSpent / daysTracked;
 
     document.getElementById('stat-avg').textContent = PPFormat.money(avgDaily);
-    document.getElementById('stat-total').textContent = `${data.expenses.length} Items`;
+    document.getElementById('stat-total').textContent = `${inCycle.length} Items`;
 
     const dailyTotals = {};
-    data.expenses.forEach(e => {
+    inCycle.forEach(e => {
       dailyTotals[e.date] = (dailyTotals[e.date] || 0) + Number(e.amount);
     });
     
