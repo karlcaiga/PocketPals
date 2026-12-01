@@ -77,14 +77,14 @@
                 ${I.calendar}<span>New Budget</span>
               </button>
               
-              <!-- Profile Pill (Name always visible now) -->
-              <a href="profile.html" class="flex items-center bg-slate-50 pl-1.5 pr-2.5 py-1.5 rounded-xl border border-slate-200/80 hover:border-slate-300 transition">
+              <!-- Profile Pill (desktop only; mobile uses the burger menu) -->
+              <a href="profile.html" class="hidden md:flex items-center bg-slate-50 pl-1.5 pr-2.5 py-1.5 rounded-xl border border-slate-200/80 hover:border-slate-300 transition">
                 <div class="w-7 h-7 rounded-lg bg-emerald-700 text-white font-bold text-xs flex items-center justify-center mr-2.5">${esc(initial)}</div>
                 <div class="text-sm font-bold text-slate-800 tracking-tight mr-2.5 max-w-[120px] truncate">${esc(name)}</div>
                 <span class="text-slate-400 hover:text-slate-600 transition p-1">${I.gear}</span>
               </a>
               
-              <button id="btn-logout" class="w-9 h-9 rounded-xl border border-slate-200/80 bg-slate-50 flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50/50 hover:border-rose-200 transition" title="Log Out" aria-label="Log out" type="button">${I.logout}</button>
+              <button id="btn-logout" class="hidden md:flex w-9 h-9 rounded-xl border border-slate-200/80 bg-slate-50 items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50/50 hover:border-rose-200 transition" title="Log Out" aria-label="Log out" type="button">${I.logout}</button>
               
               <!-- Mobile Menu Toggle (Correctly hidden on desktop) -->
               <button id="btn-mobile-menu" class="flex md:hidden w-9 h-9 items-center justify-center text-slate-600 hover:bg-slate-100 rounded-lg transition" type="button" aria-label="Open menu" aria-controls="mobile-menu" aria-expanded="false">
@@ -95,6 +95,12 @@
 
           <!-- Mobile Menu Dropdown -->
           <div id="mobile-menu" class="hidden md:hidden absolute top-full left-0 w-full bg-white border-b border-slate-200 shadow-xl px-4 py-4 space-y-1">
+            <a href="profile.html" class="flex items-center gap-3 px-4 py-3 text-sm rounded-xl transition-colors w-full font-semibold text-slate-600 hover:bg-slate-50">
+              <span class="w-7 h-7 rounded-lg bg-emerald-700 text-white font-bold text-xs flex items-center justify-center">${esc(initial)}</span>
+              <span class="flex-1 truncate">${esc(name)}</span>
+              <span class="text-slate-400">${I.gear}</span>
+            </a>
+            <div class="h-px w-full bg-slate-100 my-2"></div>
             ${mobileLink({ href: 'dashboard.html', label: 'Dashboard', icon: I.grid, active: nav === 'dashboard' })}
             ${mobileLink({ href: 'add.html', label: 'Add', icon: I.plus, active: nav === 'add' })}
             ${mobileLink({ href: 'log.html', label: 'Log', icon: I.list, active: nav === 'log' })}
