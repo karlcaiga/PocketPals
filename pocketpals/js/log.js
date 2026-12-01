@@ -11,15 +11,21 @@
 
   const meta = (name) => PPUI.categoryMeta(name);
 
+  function filteredExpenses() {
+    if (!currentData || !Array.isArray(currentData.expenses)) return [];
+    const term = searchTerm.toLowerCase();
+    return currentData.expenses.filter(e => {
+      const matchSearch = (e.name || '').toLowerCase().includes(term);
+      const matchCat = filterCategory ? e.category === filterCategory : true;
+      return matchSearch && matchCat;
+    });
+  }
+
   function renderList() {
     if (!currentData) return;
     const container = document.getElementById('expenses-container');
     
-    let filtered = currentData.expenses.filter(e => {
-      const matchSearch = (e.name || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchCat = filterCategory ? e.category === filterCategory : true;
-      return matchSearch && matchCat;
-    });
+    const filtered = filteredExpenses();
 
     if (!filtered.length) {
       container.innerHTML = `<div class="p-12 text-center h-full flex items-center justify-center"><p class="text-slate-500 font-medium">No expenses found matching your filters.</p></div>`;
@@ -178,9 +184,9 @@
   };
 
   function exportData(format) {
-    const expenses = (currentData && currentData.expenses) || [];
+    const expenses = filteredExpenses();
     if (!expenses.length) {
-      PPUI.toast('There are no expenses to export yet.', 'error');
+      PPUI.toast('There are no expenses to export for the current filters.', 'error');
       return;
     }
 
@@ -206,7 +212,10 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = `pocketpals-expenses.${ext}`;
+    // Safari only follows a download when the link is attached to the document.
+    document.body.appendChild(a);
     a.click();
+    a.remove();
     URL.revokeObjectURL(url);
   }
 

@@ -232,10 +232,12 @@
     if (u) { u.fullName = fullName; u.email = email; setUser(u); }
   }
 
-  async function deleteAccount() {
+  async function deleteAccount(password) {
     const token = getToken();
     const res = await fetch(`${API_URL}/data/account`, {
-      method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` }
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ password })
     });
     await handleResponse(res);
     logout();

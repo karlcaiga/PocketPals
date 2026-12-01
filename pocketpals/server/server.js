@@ -45,8 +45,34 @@ app.get('/api/health', async (req, res) => {
     const [rows] = await db.query('SELECT 1 + 1 AS result');
     res.json({ status: 'success', message: 'Backend is running and DB is connected!', result: rows[0].result });
   } catch (error) {
-    res.status(500).json({ status: 'error', message: 'Database connection failed', error: error.message });
+    console.error('[health]', error);
+    res.status(500).json({ status: 'error', message: 'Database connection failed.' });
   }
+});
+
+// Return JSON for unknown API paths instead of Express's HTML 404 page, so the
+// frontend can always parse a useful error.
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not found.' });
+});
+
+// Central error handler: keep internals in the server log and send a safe JSON
+// message. This also covers malformed JSON bodies rejected by express.json().
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = Number(err && (err.status || err.statusCode)) || 500;
+  const safeStatus = status >= 400 && status < 600 ? status : 500;
+
+  console.error('[server]', err);
+
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON body.' });
+  }
+  if (safeStatus === 413) {
+    return res.status(413).json({ error: 'Request body is too large.' });
+  }
+  const message = safeStatus === 404 ? 'Not found.' : safeStatus < 500 ? 'Request failed.' : 'Server error.';
+  res.status(safeStatus).json({ error: message });
 });
 
 const PORT = process.env.PORT || 3000;

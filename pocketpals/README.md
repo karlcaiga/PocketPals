@@ -118,6 +118,7 @@ All `/api/data/*` routes require `Authorization: Bearer <token>`.
 |---|---|---|
 | `POST` | `/api/auth/register` | Create an account (`fullName`, `email`, `username`, `password`) |
 | `POST` | `/api/auth/login` | Log in with `username` (or email) + `password`; returns a 7-day JWT |
+| `POST` | `/api/auth/reset-password` | Set a new password from `username` + `newPassword` (demo flow; see the security note below) |
 | `GET` | `/api/health` | Database connectivity check |
 | `GET` | `/api/data` | All budgets, expenses, goals, trash, and the current user |
 | `POST` | `/api/data/expenses` | Add an expense |
@@ -130,7 +131,7 @@ All `/api/data/*` routes require `Authorization: Bearer <token>`.
 | `PUT` | `/api/data/goals/:id` | Rename a goal / change its target |
 | `DELETE` | `/api/data/goals/:id` | Delete a goal and refund its saved amount |
 | `PUT` | `/api/data/profile` | Update name and email |
-| `DELETE` | `/api/data/account` | Delete the account and all associated data |
+| `DELETE` | `/api/data/account` | Delete the account and all associated data (requires the current `password`) |
 
 ## 📝 Notes & Limitations
 
@@ -138,6 +139,8 @@ All `/api/data/*` routes require `Authorization: Bearer <token>`.
 - **Token revocation:** every authenticated request confirms the user still exists, so tokens for deleted accounts are rejected immediately. Tokens are not otherwise revocable before their 7-day expiry (there is no token blacklist).
 - **CORS** uses an allowlist: set `CORS_ORIGINS` to your frontend origin(s) in production. When unset, only `localhost`/`127.0.0.1` origins (any port) are permitted.
 - Amounts use `DECIMAL(12,2)`; the API rejects zero, negative, and non-numeric amounts.
+- **Password reset is a demo flow:** `POST /api/auth/reset-password` currently accepts a username and a new password without a reset token or email verification. Replace it with an expiring, single-use token flow before deploying to production.
+- **Repository history:** an older `pocketpals-nobackend.zip` archive may still exist in past commits. It is ignored by `.gitignore`, is not part of the current source, and was never used at runtime.
 
 ## ✨ Page Features
 - Dashboard: Dynamic donut and line charts, fixed-height side-by-side Goals and Recent Expenses cards (with internal scrolling), and inline Edit/Delete options for Goals.

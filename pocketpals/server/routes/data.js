@@ -1,4 +1,5 @@
 const express = require('express');
+const bcrypt = require('bcryptjs');
 const db = require('../db');
 const auth = require('../middleware/auth');
 const router = express.Router();
@@ -8,17 +9,32 @@ router.use(auth);
 const CATEGORIES = ['Food', 'Transportation', 'School', 'Utilities', 'Shopping', 'Others'];
 const TRASH_RETENTION_DAYS = 30;
 
+// Keep validated values inside the storage columns so a bad request returns a
+// clear 400 instead of failing during the INSERT/UPDATE with a 500.
+const MAX_ID = 4294967295; // INT UNSIGNED
+const MAX_MONEY = 9999999999.99; // DECIMAL(12,2)
+const MAX_NAME_LENGTH = 120; // users.full_name, budgets.name, goals.name
+const MAX_EMAIL_LENGTH = 190; // users.email
+const MAX_DESCRIPTION_LENGTH = 255; // expenses.description
+const MIN_DATE = '1000-01-01'; // MySQL DATE lower bound
+
 const isNonEmptyString = (v) => typeof v === 'string' && v.trim().length > 0;
 const isEmail = (v) => typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+const isNumericInput = (v) => typeof v === 'number' || typeof v === 'string';
 
 const toId = (v) => {
+  if (!isNumericInput(v)) return null;
   const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : null;
+  return Number.isInteger(n) && n > 0 && n <= MAX_ID ? n : null;
 };
 
-const toPositiveNumber = (v) => {
+// Round to the DECIMAL(12,2) scale and reject values that would store as 0.00.
+const toMoney = (v) => {
+  if (!isNumericInput(v)) return null;
   const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? n : null;
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_MONEY) return null;
+  const rounded = Math.round(n * 100) / 100;
+  return rounded >= 0.01 ? rounded : null;
 };
 
 // Compare money values without failing on floating-point representation of
@@ -28,6 +44,7 @@ const formatMoney = (n) => (Math.round(Math.max(n, 0) * 100) / 100).toFixed(2);
 
 const isValidDate = (v) => {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  if (v < MIN_DATE) return false;
   const d = new Date(`${v}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 };
@@ -92,10 +109,15 @@ router.post('/expenses', async (req, res) => {
     const { budgetId, category, name, amount, date } = req.body || {};
 
     if (!isNonEmptyString(name)) return res.status(400).json({ error: 'Description is required.' });
+    if (name.trim().length > MAX_DESCRIPTION_LENGTH) {
+      return res.status(400).json({ error: `Description must be ${MAX_DESCRIPTION_LENGTH} characters or fewer.` });
+    }
     if (!CATEGORIES.includes(category)) return res.status(400).json({ error: 'Please choose a valid category.' });
 
-    const value = toPositiveNumber(amount);
-    if (value === null) return res.status(400).json({ error: 'Amount must be greater than zero.' });
+    const value = toMoney(amount);
+    if (value === null) {
+      return res.status(400).json({ error: 'Amount must be between 0.01 and 9,999,999,999.99.' });
+    }
     if (!isValidDate(date)) return res.status(400).json({ error: 'Please provide a valid date.' });
     if (date > localToday()) {
       return res.status(400).json({ error: 'Expense date cannot be in the future.' });
@@ -183,9 +205,14 @@ router.post('/budgets', async (req, res) => {
     const { name, limit, startDate } = req.body || {};
 
     if (!isNonEmptyString(name)) return res.status(400).json({ error: 'Budget name is required.' });
+    if (name.trim().length > MAX_NAME_LENGTH) {
+      return res.status(400).json({ error: `Budget name must be ${MAX_NAME_LENGTH} characters or fewer.` });
+    }
 
-    const value = toPositiveNumber(limit);
-    if (value === null) return res.status(400).json({ error: 'Budget amount must be greater than zero.' });
+    const value = toMoney(limit);
+    if (value === null) {
+      return res.status(400).json({ error: 'Budget amount must be between 0.01 and 9,999,999,999.99.' });
+    }
     if (startDate != null && !isValidDate(startDate)) {
       return res.status(400).json({ error: 'Please provide a valid start date.' });
     }
@@ -210,9 +237,14 @@ router.post('/goals', async (req, res) => {
     const { name, target } = req.body || {};
 
     if (!isNonEmptyString(name)) return res.status(400).json({ error: 'Goal name is required.' });
+    if (name.trim().length > MAX_NAME_LENGTH) {
+      return res.status(400).json({ error: `Goal name must be ${MAX_NAME_LENGTH} characters or fewer.` });
+    }
 
-    const value = toPositiveNumber(target);
-    if (value === null) return res.status(400).json({ error: 'Target amount must be greater than zero.' });
+    const value = toMoney(target);
+    if (value === null) {
+      return res.status(400).json({ error: 'Target amount must be between 0.01 and 9,999,999,999.99.' });
+    }
 
     await db.query(
       'INSERT INTO goals (user_id, name, target_amount) VALUES (?, ?, ?)',
@@ -229,10 +261,12 @@ router.post('/goals', async (req, res) => {
 router.put('/goals/:id/save', async (req, res) => {
   const goalId = toId(req.params.id);
   const budgetId = toId((req.body || {}).budgetId);
-  const amount = toPositiveNumber((req.body || {}).amount);
+  const amount = toMoney((req.body || {}).amount);
 
   if (!goalId) return res.status(400).json({ error: 'Invalid goal id.' });
-  if (amount === null) return res.status(400).json({ error: 'Amount must be greater than zero.' });
+  if (amount === null) {
+    return res.status(400).json({ error: 'Amount must be between 0.01 and 9,999,999,999.99.' });
+  }
   if (!budgetId) return res.status(400).json({ error: 'No active budget found. Create a budget first.' });
 
   let conn;
@@ -316,9 +350,14 @@ router.put('/goals/:id', async (req, res) => {
 
     const { name, target } = req.body || {};
     if (!isNonEmptyString(name)) return res.status(400).json({ error: 'Goal name is required.' });
+    if (name.trim().length > MAX_NAME_LENGTH) {
+      return res.status(400).json({ error: `Goal name must be ${MAX_NAME_LENGTH} characters or fewer.` });
+    }
 
-    const value = toPositiveNumber(target);
-    if (value === null) return res.status(400).json({ error: 'Target amount must be greater than zero.' });
+    const value = toMoney(target);
+    if (value === null) {
+      return res.status(400).json({ error: 'Target amount must be between 0.01 and 9,999,999,999.99.' });
+    }
 
     const [goals] = await db.query(
       'SELECT saved_amount FROM goals WHERE id = ? AND user_id = ?',
@@ -413,7 +452,12 @@ router.put('/profile', async (req, res) => {
     const { fullName, email } = req.body || {};
 
     if (!isNonEmptyString(fullName)) return res.status(400).json({ error: 'Full name is required.' });
-    if (!isEmail(email)) return res.status(400).json({ error: 'Please provide a valid email address.' });
+    if (fullName.trim().length > MAX_NAME_LENGTH) {
+      return res.status(400).json({ error: `Full name must be ${MAX_NAME_LENGTH} characters or fewer.` });
+    }
+    if (typeof email !== 'string' || email.trim().length > MAX_EMAIL_LENGTH || !isEmail(email)) {
+      return res.status(400).json({ error: 'Please provide a valid email address.' });
+    }
 
     const [existing] = await db.query(
       'SELECT id FROM users WHERE email = ? AND id <> ?',
@@ -434,11 +478,34 @@ router.put('/profile', async (req, res) => {
 
 // --- DELETE ACCOUNT (all user data) ---
 router.delete('/account', async (req, res) => {
+  const password = typeof (req.body || {}).password === 'string' ? (req.body || {}).password : '';
+  if (!password) return res.status(400).json({ error: 'Current password is required.' });
+
   let conn;
   try {
     conn = await db.getConnection();
     await conn.beginTransaction();
 
+    const [users] = await conn.query(
+      'SELECT password_hash FROM users WHERE id = ? FOR UPDATE',
+      [req.user.id]
+    );
+    if (users.length === 0) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Account not found.' });
+    }
+
+    // Re-authenticate before a destructive action. Use 403 rather than 401 so
+    // the shared client response handler does not treat it as an expired session.
+    const matches = await bcrypt.compare(password, users[0].password_hash);
+    if (!matches) {
+      await conn.rollback();
+      return res.status(403).json({ error: 'Current password is incorrect.' });
+    }
+
+    // Delete the ledger first so it also works on databases without the
+    // foreign-key cascades from schema.sql.
+    await conn.query('DELETE FROM goal_contributions WHERE user_id = ?', [req.user.id]);
     await conn.query('DELETE FROM goals WHERE user_id = ?', [req.user.id]);
     await conn.query('DELETE FROM expenses WHERE user_id = ?', [req.user.id]);
     await conn.query('DELETE FROM budgets WHERE user_id = ?', [req.user.id]);

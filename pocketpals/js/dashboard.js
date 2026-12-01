@@ -318,13 +318,7 @@
     if (!btn || btn.dataset.bound === 'true') return;
     btn.dataset.bound = 'true';
     btn.addEventListener('click', () => {
-      const modal = document.getElementById('new-budget-modal');
-      if (modal) {
-        modal.classList.remove('hidden');
-      } else {
-        const headerBtn = document.getElementById('btn-new-budget');
-        if (headerBtn) headerBtn.click();
-      }
+      document.dispatchEvent(new CustomEvent('pp:open-budget'));
     });
   }
 
@@ -347,14 +341,14 @@
     setText('remaining', PPFormat.money(totals.remaining));
     const pctUsed = totals.totalBudget > 0 ? (totals.totalSpent / totals.totalBudget) * 100 : 0;
     setText('progress-text', `You've used ${Math.round(pctUsed)}% of your total allocation`);
-    setText('progress-chip', `${pctUsed.toFixed(1)}% used`);
+    setText('progress-chip', pctUsed > 100 ? 'Over budget' : `${Math.max(pctUsed, 0).toFixed(1)}% used`);
     const fill = document.getElementById('progress-fill');
     if (fill) fill.style.width = Math.max(0, Math.min(pctUsed, 100)) + '%';
     setText('cycle-budget', PPFormat.money(totals.totalBudget));
     setText('total-budget', PPFormat.money(totals.totalBudget));
     setText('total-spent', PPFormat.money(totals.totalSpent));
     
-    const activeExpenses = activeBudget ? data.expenses.filter(e => e.budgetId === activeBudget.id) : [];
+    const activeExpenses = activeBudget ? PPStore.expensesInCycle(data, activeBudget.id) : [];
     setText('total-spent-count', `${activeExpenses.length} expense${activeExpenses.length === 1 ? '' : 's'} logged`);
     
     setText('saved-to-goals', PPFormat.money(totals.totalSavedToGoals));

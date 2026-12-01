@@ -26,11 +26,18 @@
     let forgotTrap = null;
     let previousBodyOverflow = '';
 
+    // Error responses from Express may be HTML (e.g. a malformed-JSON 400), so
+    // avoid letting a JSON parse failure mask the real status code.
+    const readJson = async (response) => {
+      try { return await response.json(); } catch (e) { return null; }
+    };
+
     function setTab(tab) {
       current = tab;
       tabs.forEach(t => {
         const active = t.dataset.tab === tab;
         t.setAttribute('aria-selected', active ? 'true' : 'false');
+        t.tabIndex = active ? 0 : -1;
         t.classList.toggle('bg-white', active);
         t.classList.toggle('text-slate-900', active);
         t.classList.toggle('font-semibold', active);
@@ -45,7 +52,25 @@
     }
 
     tabs.forEach(t => t.addEventListener('click', () => setTab(t.dataset.tab)));
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('keydown', (e) => {
+        const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
+        if (!keys.includes(e.key)) return;
+        e.preventDefault();
+        const list = Array.from(tabs);
+        let next = index;
+        if (e.key === 'ArrowRight') next = (index + 1) % list.length;
+        if (e.key === 'ArrowLeft') next = (index - 1 + list.length) % list.length;
+        if (e.key === 'Home') next = 0;
+        if (e.key === 'End') next = list.length - 1;
+        setTab(list[next].dataset.tab);
+        list[next].focus();
+      });
+    });
     switchLink.addEventListener('click', (e) => { e.preventDefault(); setTab(current === 'login' ? 'register' : 'login'); });
+
+    const copyrightYear = document.getElementById('copyright-year');
+    if (copyrightYear) copyrightYear.textContent = String(new Date().getFullYear());
 
     // Password visibility toggle
     document.querySelectorAll('[data-toggle-password]').forEach(btn => {
@@ -96,10 +121,14 @@
             body: JSON.stringify({ username, password })
           });
 
-          const data = await response.json();
+          const data = await readJson(response);
 
           if (!response.ok) {
-            PPUI.toast(data.error || 'Login failed', 'error');
+            PPUI.toast((data && data.error) || 'Login failed', 'error');
+            return;
+          }
+          if (!data || !data.token || !data.user) {
+            PPUI.toast('Login failed', 'error');
             return;
           }
 
@@ -133,10 +162,14 @@
             body: JSON.stringify({ fullName, email, username, password })
           });
 
-          const data = await response.json();
+          const data = await readJson(response);
 
           if (!response.ok) {
-            PPUI.toast(data.error || 'Registration failed', 'error');
+            PPUI.toast((data && data.error) || 'Registration failed', 'error');
+            return;
+          }
+          if (!data) {
+            PPUI.toast('Registration failed', 'error');
             return;
           }
 
@@ -182,6 +215,7 @@
 
     const openForgotModal = () => {
       if (!forgotModal.classList.contains('hidden')) return;
+      resetForgotPasswordToggle();
       forgotModal.classList.remove('hidden');
       forgotModal.classList.add('flex');
       forgotModal.setAttribute('aria-hidden', 'false');
@@ -229,10 +263,14 @@
             body: JSON.stringify({ username, newPassword })
           });
 
-          const data = await response.json();
+          const data = await readJson(response);
 
           if (!response.ok) {
-            PPUI.toast(data.error || 'Reset failed', 'error');
+            PPUI.toast((data && data.error) || 'Reset failed', 'error');
+            return;
+          }
+          if (!data) {
+            PPUI.toast('Reset failed', 'error');
             return;
           }
 

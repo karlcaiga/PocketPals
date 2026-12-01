@@ -42,23 +42,58 @@
     });
 
     const deleteBtn = document.getElementById('btn-delete-data');
-    deleteBtn.addEventListener('click', async () => {
-      const confirmed = await PPUI.confirm(
-        'This permanently deletes your account, budgets, expenses, goals, and deleted items. This cannot be undone.'
-      );
-      if (!confirmed) return;
+    const deleteModal = document.getElementById('delete-account-modal');
+    const deleteForm = document.getElementById('delete-account-form');
+    const deletePassword = document.getElementById('delete-account-password');
+    const deleteSubmit = document.getElementById('btn-confirm-delete-account');
+    let deleteTrap = null;
+    let previousBodyOverflow = '';
 
-      deleteBtn.disabled = true;
-      deleteBtn.textContent = 'Deleting…';
-      try {
-        await PPStore.deleteAccount();
-        PPUI.toast('Your account and all data were deleted.', 'success');
-        setTimeout(() => window.location.href = 'index.html', 900);
-      } catch (err) {
-        deleteBtn.disabled = false;
-        deleteBtn.textContent = 'Delete All My Data';
-        PPUI.toast(err.message, 'error');
+    const closeDeleteModal = () => {
+      if (deleteModal.classList.contains('hidden')) return;
+      deleteModal.classList.add('hidden');
+      deleteModal.setAttribute('aria-hidden', 'true');
+      if (deleteTrap) { deleteTrap.release(); deleteTrap = null; }
+      document.body.style.overflow = previousBodyOverflow;
+      deleteForm.reset();
+    };
+
+    const openDeleteModal = () => {
+      if (!deleteModal.classList.contains('hidden')) return;
+      deleteModal.classList.remove('hidden');
+      deleteModal.setAttribute('aria-hidden', 'false');
+      previousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      deleteTrap = PPUI.trapFocus(deleteModal, closeDeleteModal);
+      deleteTrap.focusFirst('#delete-account-password');
+    };
+
+    deleteBtn.addEventListener('click', openDeleteModal);
+    document.getElementById('close-delete-account-modal').addEventListener('click', closeDeleteModal);
+    document.getElementById('btn-close-delete-account').addEventListener('click', closeDeleteModal);
+    document.getElementById('btn-cancel-delete-account').addEventListener('click', closeDeleteModal);
+
+    deleteForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const password = deletePassword.value;
+      if (!password) {
+        PPUI.toast('Enter your current password.', 'error');
+        deletePassword.focus();
+        return;
       }
+
+      await PPUI.withBusy(deleteSubmit, 'Deleting…', async () => {
+        try {
+          await PPStore.deleteAccount(password);
+          PPUI.toast('Your account and all data were deleted.', 'success');
+          closeDeleteModal();
+          setTimeout(() => window.location.href = 'index.html', 900);
+        } catch (err) {
+          PPUI.toast(err.message, 'error');
+          deletePassword.value = '';
+          deletePassword.focus();
+        }
+      });
     });
   });
 })();

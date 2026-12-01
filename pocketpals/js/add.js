@@ -45,6 +45,15 @@
     if (window.location.hash === '#save') initialTab = 'save';
     activateTab(initialTab);
 
+    const createGoalFirst = document.getElementById('btn-create-goal-first');
+    if (createGoalFirst) {
+      createGoalFirst.addEventListener('click', () => {
+        activateTab('goal');
+        const goalTab = document.getElementById('tab-btn-goal');
+        if (goalTab) goalTab.focus();
+      });
+    }
+
     const dateInput = document.getElementById('ex-date');
     const todayIso = PPFormat.iso(new Date());
     const activeStart = data.budgets && data.budgets[0] ? data.budgets[0].startDate : '';

@@ -15,6 +15,15 @@
   const esc = PPFormat.escape;
   const cap = PPFormat.capitalize;
 
+  // The dashboard's empty state can request the budget modal before this
+  // script has finished injecting it. Queue the request until it is ready.
+  let openBudgetModalHandler = null;
+  let budgetModalRequested = false;
+  document.addEventListener('pp:open-budget', () => {
+    if (openBudgetModalHandler) openBudgetModalHandler();
+    else budgetModalRequested = true;
+  });
+
   function link({ href, label, icon, active }) {
     const base = 'flex items-center gap-2 px-3.5 py-1.5 text-xs rounded-lg transition-colors';
     return active
@@ -190,6 +199,12 @@
         budgetModal.classList.add('hidden');
         if (budgetTrap) { budgetTrap.release(); budgetTrap = null; }
       };
+
+      openBudgetModalHandler = openBudgetModal;
+      if (budgetModalRequested) {
+        budgetModalRequested = false;
+        openBudgetModal();
+      }
       
       document.getElementById('btn-new-budget').addEventListener('click', openBudgetModal);
       document.getElementById('btn-mobile-budget').addEventListener('click', openBudgetModal);

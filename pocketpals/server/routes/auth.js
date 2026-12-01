@@ -14,6 +14,11 @@ const MAX_PASSWORD_BYTES = 72; // bcrypt only uses the first 72 bytes
 const MAX_FULL_NAME_LENGTH = 120;
 const MAX_EMAIL_LENGTH = 190;
 
+// Keep registration and reset responses generic so they cannot be used to
+// discover whether a username or email is already registered.
+const REGISTRATION_FAILED_MESSAGE = 'Unable to create an account with those details. Please try a different username or email.';
+const PASSWORD_RESET_MESSAGE = 'Password updated successfully.';
+
 const asTrimmedString = (value) => (typeof value === 'string' ? value.trim() : '');
 const byteLength = (value) => Buffer.byteLength(value, 'utf8');
 
@@ -57,7 +62,7 @@ router.post('/register', async (req, res) => {
     // 1. Check if user already exists
     const [existing] = await db.query('SELECT id FROM users WHERE username = ? OR email = ?', [username, email]);
     if (existing.length > 0) {
-      return res.status(409).json({ error: 'Username or Email already exists.' });
+      return res.status(409).json({ error: REGISTRATION_FAILED_MESSAGE });
     }
 
     // 2. Hash the password
@@ -74,7 +79,7 @@ router.post('/register', async (req, res) => {
   } catch (error) {
     // The unique indexes are the final guard if two requests race the check above.
     if (error && error.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ error: 'Username or Email already exists.' });
+      return res.status(409).json({ error: REGISTRATION_FAILED_MESSAGE });
     }
     console.error(error);
     res.status(500).json({ error: 'Server error during registration.' });
@@ -146,20 +151,20 @@ router.post('/reset-password', async (req, res) => {
   }
 
   try {
-    // 1. Check if user exists
+    // 1. Look up the account. Unknown and known accounts get the same response
+    //    and the same hashing work, so this cannot be used for enumeration.
     const [users] = await db.query('SELECT * FROM users WHERE username = ? OR email = ?', [username, username]);
-    if (users.length === 0) {
-      return res.status(404).json({ error: 'No account found with that username.' });
-    }
 
-    // 2. Hash the new password
+    // 2. Hash the new password even when the account does not exist.
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(newPassword, salt);
 
-    // 3. Update the database
-    await db.query('UPDATE users SET password_hash = ? WHERE id = ?', [passwordHash, users[0].id]);
+    // 3. Update the database only when the account exists.
+    if (users.length > 0) {
+      await db.query('UPDATE users SET password_hash = ? WHERE id = ?', [passwordHash, users[0].id]);
+    }
 
-    res.json({ message: 'Password updated successfully.' });
+    res.json({ message: PASSWORD_RESET_MESSAGE });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Server error during password reset.' });
