@@ -2,6 +2,7 @@
   let currentData = null;
   let searchTerm = '';
   let filterCategory = '';
+  let openEditExpenseModal = null;
 
   const esc = PPFormat.escape;
   const shortDate = (iso) => {
@@ -12,9 +13,10 @@
   const meta = (name) => PPUI.categoryMeta(name);
 
   function filteredExpenses() {
-    if (!currentData || !Array.isArray(currentData.expenses)) return [];
+    if (!currentData) return [];
+    // Only show expenses that belong to the selected budget's cycle.
     const term = searchTerm.toLowerCase();
-    return currentData.expenses.filter(e => {
+    return PPStore.expensesInCycle(currentData).filter(e => {
       const matchSearch = (e.name || '').toLowerCase().includes(term);
       const matchCat = filterCategory ? e.category === filterCategory : true;
       return matchSearch && matchCat;
@@ -68,8 +70,11 @@
                       <p class="text-xs text-slate-400 mt-0.5">${esc(e.name || '—')}</p>
                     </div>
                   </div>
-                  <div class="flex items-center gap-4">
-                    <span class="text-base font-bold text-slate-900 tracking-tight">${PPFormat.money(e.amount)}</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-base font-bold text-slate-900 tracking-tight mr-1">${PPFormat.money(e.amount)}</span>
+                    <button data-id="${e.id}" class="btn-edit text-slate-400 hover:text-emerald-700 p-1.5 rounded-lg hover:bg-emerald-50 transition" type="button" title="Edit expense" aria-label="Edit expense">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+                    </button>
                     <button data-id="${e.id}" class="btn-delete text-slate-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition" type="button" title="Delete record" aria-label="Delete expense">
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
                     </button>
@@ -81,6 +86,12 @@
     });
 
     container.innerHTML = html;
+
+    container.querySelectorAll('.btn-edit').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (openEditExpenseModal) openEditExpenseModal(btn.dataset.id);
+      });
+    });
 
     container.querySelectorAll('.btn-delete').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -102,8 +113,12 @@
   function renderTrash() {
     const list = document.getElementById('trash-list');
     const empty = document.getElementById('trash-empty');
+    const selected = PPStore.resolveBudget(currentData);
+    const trashItems = selected
+      ? (currentData.trash || []).filter(t => t.budgetId === selected.id)
+      : [];
     
-    if (!currentData.trash || !currentData.trash.length) {
+    if (!trashItems.length) {
       list.innerHTML = '';
       list.classList.add('hidden');
       empty.classList.remove('hidden');
@@ -113,7 +128,7 @@
     list.classList.remove('hidden');
     empty.classList.add('hidden');
 
-    list.innerHTML = currentData.trash.map(t => {
+    list.innerHTML = trashItems.map(t => {
       const m = meta(t.category);
       const deleted = new Date(t.deletedAt).getTime();
       const elapsedDays = Number.isFinite(deleted)
@@ -224,6 +239,22 @@
     currentData = await PPStore.getData();
     if (!currentData) { PPUI.toast('Could not load your expense log. Please try again.', 'error'); return; }
 
+    const budgetSelect = document.getElementById('filter-budget');
+    const selectedBudget = PPStore.resolveBudget(currentData);
+    if (budgetSelect) {
+      budgetSelect.innerHTML = (currentData.budgets || []).map((b) =>
+        `<option value="${b.id}">${esc(b.name)}</option>`
+      ).join('');
+      if (selectedBudget) budgetSelect.value = String(selectedBudget.id);
+      budgetSelect.disabled = !currentData.budgets || currentData.budgets.length < 2;
+      budgetSelect.addEventListener('change', () => {
+        const id = Number(budgetSelect.value);
+        if (!id) return;
+        PPStore.setSelectedBudgetId(id);
+        window.location.href = `log.html?budget=${encodeURIComponent(id)}`;
+      });
+    }
+
     const catSelect = document.getElementById('filter-category');
     if (catSelect) {
       PPUI.CATEGORIES.forEach(c => {
@@ -262,6 +293,91 @@
     document.getElementById('btn-close-trash').addEventListener('click', closeModal);
     document.getElementById('btn-close-trash-bottom').addEventListener('click', closeModal);
     modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+    // --- Edit expense modal ---
+    const editModal = document.getElementById('edit-expense-modal');
+    const editForm = document.getElementById('edit-expense-form');
+    const editId = document.getElementById('edit-ex-id');
+    const editDesc = document.getElementById('edit-ex-desc');
+    const editCategory = document.getElementById('edit-ex-category');
+    const editAmount = document.getElementById('edit-ex-amount');
+    const editDate = document.getElementById('edit-ex-date');
+    let editTrap = null;
+
+    PPUI.CATEGORIES.forEach((c) => {
+      const opt = document.createElement('option');
+      opt.value = c; opt.textContent = c;
+      editCategory.appendChild(opt);
+    });
+
+    const closeEditModal = () => {
+      if (editModal.classList.contains('pointer-events-none')) return;
+      editModal.classList.add('opacity-0', 'pointer-events-none');
+      editModal.querySelector('div').classList.add('scale-95');
+      editModal.setAttribute('aria-hidden', 'true');
+      editModal.setAttribute('inert', '');
+      document.body.style.overflow = '';
+      if (editTrap) { editTrap.release(); editTrap = null; }
+    };
+
+    openEditExpenseModal = (id) => {
+      const expense = (currentData.expenses || []).find(e => String(e.id) === String(id));
+      if (!expense) { PPUI.toast('Expense not found.', 'error'); return; }
+      const budget = (currentData.budgets || []).find(b => b.id === expense.budgetId);
+      const today = PPFormat.iso(new Date());
+
+      editId.value = expense.id;
+      editDesc.value = expense.name || '';
+      editCategory.value = expense.category || 'Others';
+      editAmount.value = expense.amount;
+      editDate.value = expense.date || today;
+      editDate.max = today;
+      editDate.min = (budget && /^\d{4}-\d{2}-\d{2}$/.test(budget.startDate || '')) ? budget.startDate : '';
+
+      editModal.classList.remove('opacity-0', 'pointer-events-none');
+      editModal.querySelector('div').classList.remove('scale-95');
+      editModal.setAttribute('aria-hidden', 'false');
+      editModal.removeAttribute('inert');
+      document.body.style.overflow = 'hidden';
+      editTrap = PPUI.trapFocus(editModal, closeEditModal);
+      editTrap.focusFirst('#edit-ex-desc');
+    };
+
+    document.getElementById('btn-close-edit-expense').addEventListener('click', closeEditModal);
+    document.getElementById('btn-cancel-edit-expense').addEventListener('click', closeEditModal);
+    editModal.addEventListener('click', (e) => { if (e.target === editModal) closeEditModal(); });
+
+    editForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = editId.value;
+      const name = editDesc.value.trim();
+      const category = editCategory.value;
+      const amount = editAmount.value;
+      const date = editDate.value;
+
+      if (!name) { PPUI.toast('Description is required.', 'error'); editDesc.focus(); return; }
+      const num = Number(amount);
+      if (!Number.isFinite(num) || num <= 0) { PPUI.toast('Enter an amount greater than zero.', 'error'); editAmount.focus(); return; }
+      if (!date) { PPUI.toast('Please choose a date.', 'error'); editDate.focus(); return; }
+      const today = PPFormat.iso(new Date());
+      if (date > today) { PPUI.toast('Expense date cannot be in the future.', 'error'); return; }
+      if (editDate.min && date < editDate.min) {
+        PPUI.toast(`Expense date cannot be before the budget start date (${PPFormat.date(editDate.min)}).`, 'error');
+        return;
+      }
+
+      await PPUI.withBusy(document.getElementById('btn-save-edit-expense'), 'Saving…', async () => {
+        try {
+          await PPStore.updateExpense(id, { name, category, amount, date });
+          PPUI.toast('Expense updated!', 'success');
+          currentData = await PPStore.getData();
+          renderList();
+          closeEditModal();
+        } catch (err) {
+          PPUI.toast(err.message || 'Could not update expense.', 'error');
+        }
+      });
+    });
 
     document.getElementById('btn-export-csv').addEventListener('click', () => exportData('csv'));
     document.getElementById('btn-export-json').addEventListener('click', () => exportData('json'));

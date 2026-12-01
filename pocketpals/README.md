@@ -172,6 +172,7 @@ All `/api/data/*` routes require `Authorization: Bearer <token>`.
 | `GET` | `/api/health` | Database connectivity check |
 | `GET` | `/api/data` | All budgets, expenses, goals, trash, and the current user |
 | `POST` | `/api/data/expenses` | Add an expense |
+| `PUT` | `/api/data/expenses/:id` | Edit an expense (description, category, amount, date) |
 | `DELETE` | `/api/data/expenses/:id` | Soft-delete an expense (move to trash) |
 | `PUT` | `/api/data/expenses/:id/restore` | Restore from trash |
 | `DELETE` | `/api/data/expenses/:id/permanent` | Permanently delete one expense |
@@ -187,7 +188,7 @@ All `/api/data/*` routes require `Authorization: Bearer <token>`.
 
 - **Dashboard:** Dynamic donut and line charts, fixed-height side-by-side Goals and Recent Expenses cards (with internal scrolling), and inline Edit/Delete options for goals.
 - **Add:** Tabbed interface (Expense, Goal, Save to Goal) that defaults to the Expense tab.
-- **Log:** Sticky date headers inside a single scrollable container, search by description, filter by category, and export data to CSV or JSON.
+- **Log:** Sticky date headers inside a single scrollable container, search by description, filter by category, edit an expense inline, and export data to CSV or JSON.
 - **Insights:** Dynamically calculates Average Daily Spend, Highest Spending Day, Top Category, and Budget Runway from the current cycle.
 - **Profile:** Update display name/email, and delete your account along with all server-side data.
 

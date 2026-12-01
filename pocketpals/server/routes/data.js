@@ -96,7 +96,14 @@ router.get('/', async (req, res) => {
 
     const [goals] = await db.query('SELECT * FROM goals WHERE user_id = ?', [userId]);
 
-    res.json({ budgets, expenses, goals, trash, user: users[0] });
+    // Contribution ledger lets the client show how much of the selected
+    // budget has been moved into goals.
+    const [goalContributions] = await db.query(
+      'SELECT id, goal_id, budget_id, amount FROM goal_contributions WHERE user_id = ?',
+      [userId]
+    );
+
+    res.json({ budgets, expenses, goals, trash, goalContributions, user: users[0] });
   } catch (error) {
     logError('fetch data', error);
     res.status(500).json({ error: 'Failed to fetch data.' });
@@ -142,6 +149,54 @@ router.post('/expenses', async (req, res) => {
   } catch (error) {
     logError('add expense', error);
     res.status(500).json({ error: 'Failed to add expense.' });
+  }
+});
+
+// --- UPDATE EXPENSE ---
+router.put('/expenses/:id', async (req, res) => {
+  try {
+    const expenseId = toId(req.params.id);
+    if (!expenseId) return res.status(400).json({ error: 'Invalid expense id.' });
+
+    const { name, category, amount, date } = req.body || {};
+
+    if (!isNonEmptyString(name)) return res.status(400).json({ error: 'Description is required.' });
+    if (name.trim().length > MAX_DESCRIPTION_LENGTH) {
+      return res.status(400).json({ error: `Description must be ${MAX_DESCRIPTION_LENGTH} characters or fewer.` });
+    }
+    if (!CATEGORIES.includes(category)) return res.status(400).json({ error: 'Please choose a valid category.' });
+
+    const value = toMoney(amount);
+    if (value === null) {
+      return res.status(400).json({ error: 'Amount must be between 0.01 and 9,999,999,999.99.' });
+    }
+    if (!isValidDate(date)) return res.status(400).json({ error: 'Please provide a valid date.' });
+    if (date > localToday()) return res.status(400).json({ error: 'Expense date cannot be in the future.' });
+
+    // Only active expenses owned by this user can be edited.
+    const [expenses] = await db.query(
+      'SELECT id, budget_id FROM expenses WHERE id = ? AND user_id = ? AND deleted_at IS NULL',
+      [expenseId, req.user.id]
+    );
+    if (expenses.length === 0) return res.status(404).json({ error: 'Expense not found.' });
+
+    const [budgets] = await db.query(
+      'SELECT start_date FROM budgets WHERE id = ? AND user_id = ?',
+      [expenses[0].budget_id, req.user.id]
+    );
+    const budgetStart = budgets.length ? toDateString(budgets[0].start_date) : '';
+    if (budgetStart && date < budgetStart) {
+      return res.status(400).json({ error: `Expense date cannot be before the budget start date (${budgetStart}).` });
+    }
+
+    await db.query(
+      'UPDATE expenses SET description = ?, category = ?, amount = ?, expense_date = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL',
+      [name.trim(), category, value, date, expenseId, req.user.id]
+    );
+    res.json({ message: 'Expense updated' });
+  } catch (error) {
+    logError('update expense', error);
+    res.status(500).json({ error: 'Failed to update expense.' });
   }
 });
 

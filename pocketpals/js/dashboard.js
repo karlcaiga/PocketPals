@@ -197,15 +197,30 @@
     const activeExpenses = PPStore.expensesInCycle(data, activeBudget.id);
     
     const today = new Date();
-    today.setHours(23, 59, 59, 999);
-    
-    // Always show at least the last 7 days
-    const daysToShow = 7;
+    today.setHours(0, 0, 0, 0);
+
+    // Start the trend on the day this budget was created. For budgets that have
+    // been open longer than the readable window, cap to the most recent days.
+    const MAX_DAYS = 31;
+    const MS_PER_DAY = 1000 * 60 * 60 * 24;
+    const parsedStart = PPFormat.parseLocal(activeBudget.startDate);
+    let windowStart;
+    if (parsedStart && !isNaN(parsedStart.getTime()) && parsedStart <= today) {
+      windowStart = new Date(parsedStart);
+      const spanDays = Math.round((today - windowStart) / MS_PER_DAY) + 1;
+      if (spanDays > MAX_DAYS) {
+        windowStart = new Date(today);
+        windowStart.setDate(today.getDate() - (MAX_DAYS - 1));
+      }
+    } else {
+      // Fall back to a 7-day window when the start date is missing or invalid.
+      windowStart = new Date(today);
+      windowStart.setDate(today.getDate() - 6);
+    }
+    windowStart.setHours(0, 0, 0, 0);
 
     const pts = [];
-    for (let i = daysToShow - 1; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - i);
+    for (let d = new Date(windowStart); d <= today; d.setDate(d.getDate() + 1)) {
       const iso = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
       
       const spentUpToDate = activeExpenses
@@ -231,7 +246,9 @@
 
     const coords = pts.map((p, i) => ({
       ...p,
-      x: 30 + (i / (pts.length - 1)) * (W - 60),
+      // A budget created today yields a single point: centre it so it does not
+      // collapse against the left edge of the chart.
+      x: pts.length === 1 ? W / 2 : 30 + (i / (pts.length - 1)) * (W - 60),
       y: PAD_T + (1 - (p.remaining - minR) / range) * usable,
     }));
 
@@ -322,21 +339,52 @@
     });
   }
 
+  function renderBudgetPicker(budgets, activeBudget) {
+    const label = document.getElementById('budget-chip-label');
+    const picker = document.getElementById('budget-chip-picker');
+    const select = document.getElementById('budget-chip-select');
+    if (!select || !picker || !label) return;
+
+    if (!activeBudget) {
+      label.textContent = 'No budget yet';
+      label.classList.remove('hidden');
+      picker.classList.add('hidden');
+      picker.classList.remove('flex');
+      return;
+    }
+
+    select.innerHTML = budgets.map((b) =>
+      `<option value="${b.id}" style="color:#0f172a;background:#ffffff">${esc(b.name)}</option>`
+    ).join('');
+    select.value = String(activeBudget.id);
+    select.disabled = budgets.length < 2;
+
+    label.classList.add('hidden');
+    picker.classList.remove('hidden');
+    picker.classList.add('flex');
+
+    if (!select.dataset.bound) {
+      select.dataset.bound = 'true';
+      select.addEventListener('change', () => {
+        const id = Number(select.value);
+        if (!id) return;
+        PPStore.setSelectedBudgetId(id);
+        window.location.href = `dashboard.html?budget=${encodeURIComponent(id)}`;
+      });
+    }
+  }
+
   function render(data, user) {
     const budgets = data.budgets || [];
-    const activeBudget = budgets[0];
-    const totals = PPStore.totals(data); // Active budget totals
+    const activeBudget = PPStore.resolveBudget(data);
+    const totals = PPStore.totals(data); // Selected budget totals
 
     const displayName = (data.user && data.user.full_name) || (user && user.username) || '';
     const first = displayName.split(' ')[0];
     setText('greeting', `${greeting()}, ${cap(first)}!`);
 
-    if (activeBudget) {
-      setText('budget-chip-label', `Budget from ${shortDate(activeBudget.startDate)}`);
-    } else {
-      setText('budget-chip-label', 'No budget yet');
-      showNoBudgetState();
-    }
+    renderBudgetPicker(budgets, activeBudget);
+    if (!activeBudget) showNoBudgetState();
 
     setText('remaining', PPFormat.money(totals.remaining));
     const pctUsed = totals.totalBudget > 0 ? (totals.totalSpent / totals.totalBudget) * 100 : 0;
@@ -352,7 +400,14 @@
     setText('total-spent-count', `${activeExpenses.length} expense${activeExpenses.length === 1 ? '' : 's'} logged`);
     
     setText('saved-to-goals', PPFormat.money(totals.totalSavedToGoals));
-    setText('saved-to-goals-note', data.goals && data.goals.length ? `${data.goals.length} goal${data.goals.length === 1 ? '' : 's'} in progress` : 'No contributions yet this cycle');
+    const scopedGoalCount = new Set(
+      (data.goalContributions || [])
+        .filter(c => activeBudget && c.budgetId === activeBudget.id)
+        .map(c => c.goalId)
+    ).size;
+    setText('saved-to-goals-note', scopedGoalCount
+      ? `${scopedGoalCount} goal${scopedGoalCount === 1 ? '' : 's'} funded from this budget`
+      : 'No goal contributions from this budget');
 
     // Populate dropdown filters
     const catFilter = document.getElementById('filter-category-budget');

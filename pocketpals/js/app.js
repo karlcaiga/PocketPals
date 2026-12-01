@@ -226,7 +226,9 @@
               name: document.getElementById('nb-name').value,
               limit: document.getElementById('nb-amount').value
             });
-            window.location.reload();
+            // Land on the newly created (newest) budget.
+            PPStore.clearSelectedBudgetId();
+            window.location.href = 'dashboard.html';
           } catch (err) {
             PPUI.toast(err.message, 'error');
           }

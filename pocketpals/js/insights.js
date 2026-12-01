@@ -17,7 +17,8 @@
       return;
     }
 
-    const startDate = PPFormat.parseLocal(data.budgets[0] && data.budgets[0].startDate) || new Date();
+    const selectedBudget = PPStore.resolveBudget(data);
+    const startDate = PPFormat.parseLocal(selectedBudget && selectedBudget.startDate) || new Date();
     const daysTracked = Math.max(1, Math.ceil((new Date() - startDate) / (1000 * 60 * 60 * 24)));
     const avgDaily = totals.totalSpent / daysTracked;
 

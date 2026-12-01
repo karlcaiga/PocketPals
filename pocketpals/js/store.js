@@ -1,6 +1,7 @@
 (function () {
   const TOKEN_KEY = 'pocketpals_token';
   const USER_KEY = 'pocketpals_user';
+  const BUDGET_KEY = 'pocketpals_selected_budget';
   const API_URL = 'http://127.0.0.1:3000/api'; 
 
   const readUser = (storage) => {
@@ -10,6 +11,35 @@
   const getToken = () => localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
   const activeStorage = () => (localStorage.getItem(TOKEN_KEY) ? localStorage : sessionStorage);
   const setUser = (u) => activeStorage().setItem(USER_KEY, JSON.stringify(u));
+
+  // The selected budget is persisted so add/insights pages reuse the choice
+  // made on the dashboard. A ?budget=<id> URL parameter takes precedence.
+  function getSelectedBudgetId() {
+    const search = (window.location && window.location.search) || '';
+    const match = /[?&]budget=(\d+)/.exec(search);
+    if (match) {
+      const id = Number(match[1]);
+      localStorage.setItem(BUDGET_KEY, String(id));
+      return id;
+    }
+    const raw = localStorage.getItem(BUDGET_KEY) || sessionStorage.getItem(BUDGET_KEY);
+    const id = Number(raw);
+    return Number.isInteger(id) && id > 0 ? id : null;
+  }
+  function setSelectedBudgetId(id) {
+    const value = Number(id);
+    if (Number.isInteger(value) && value > 0) localStorage.setItem(BUDGET_KEY, String(value));
+  }
+  function clearSelectedBudgetId() {
+    localStorage.removeItem(BUDGET_KEY);
+    sessionStorage.removeItem(BUDGET_KEY);
+  }
+  // Pick the selected budget when it still exists, otherwise the newest one.
+  function resolveBudget(data, budgetId = null) {
+    if (!data || !data.budgets || !data.budgets.length) return null;
+    const wanted = budgetId != null ? Number(budgetId) : getSelectedBudgetId();
+    return (wanted && data.budgets.find((b) => b.id === wanted)) || data.budgets[0];
+  }
 
   // Checked "Keep me signed in" persists across browser restarts; unchecked
   // keeps the session only for the current tab.
@@ -26,6 +56,7 @@
     [localStorage, sessionStorage].forEach((storage) => {
       storage.removeItem(TOKEN_KEY);
       storage.removeItem(USER_KEY);
+      storage.removeItem(BUDGET_KEY);
     });
   }
 
@@ -74,8 +105,15 @@
           date: PPFormat.iso(e.expense_date) 
         })),
         goals: data.goals.map(g => ({ id: g.id, name: g.name, target: Number(g.target_amount), saved: Number(g.saved_amount) })),
+        goalContributions: (data.goalContributions || data.goal_contributions || []).map(c => ({
+          id: c.id,
+          goalId: c.goal_id,
+          budgetId: c.budget_id,
+          amount: Number(c.amount)
+        })),
         trash: data.trash.map(t => ({ 
           id: t.id, 
+          budgetId: t.budget_id,
           category: t.category, 
           name: t.description, 
           amount: Number(t.amount), 
@@ -92,7 +130,7 @@
   // dashboard totals, otherwise the numbers disagree with the trend chart.
   function expensesInCycle(data, budgetId = null) {
     if (!data || !data.budgets || !data.budgets.length || !data.expenses) return [];
-    const activeBudget = budgetId ? data.budgets.find(b => b.id === budgetId) : data.budgets[0];
+    const activeBudget = resolveBudget(data, budgetId);
     if (!activeBudget) return [];
     const start = /^\d{4}-\d{2}-\d{2}$/.test(activeBudget.startDate || '') ? activeBudget.startDate : '';
     const today = PPFormat.iso(new Date());
@@ -105,12 +143,23 @@
 
   function totals(data, budgetId = null) {
     if (!data || !data.budgets || !data.budgets.length) return { totalBudget: 0, totalSpent: 0, remaining: 0, totalSavedToGoals: 0 };
-    const activeBudget = budgetId ? data.budgets.find(b => b.id === budgetId) : data.budgets[0];
+    const activeBudget = resolveBudget(data, budgetId);
     if (!activeBudget) return { totalBudget: 0, totalSpent: 0, remaining: 0, totalSavedToGoals: 0 };
 
     const totalBudget = Number(activeBudget.limit || 0);
     const totalSpent = expensesInCycle(data, activeBudget.id).reduce((s, e) => s + Number(e.amount || 0), 0);
-    const totalSavedToGoals = data.goals.reduce((s, g) => s + Number(g.saved || 0), 0);
+    const contributions = data.goalContributions || [];
+    let totalSavedToGoals = contributions
+      .filter(c => c.budgetId === activeBudget.id)
+      .reduce((s, c) => s + Number(c.amount || 0), 0);
+    // Legacy accounts have goal savings but no ledger rows: attribute the
+    // whole amount to the newest budget only.
+    if (!contributions.length) {
+      const newest = data.budgets[0];
+      totalSavedToGoals = newest && newest.id === activeBudget.id
+        ? data.goals.reduce((s, g) => s + Number(g.saved || 0), 0)
+        : 0;
+    }
     return { totalBudget, totalSpent, remaining: totalBudget - totalSpent, totalSavedToGoals };
   }
 
@@ -143,10 +192,20 @@
 
   async function addExpense(data, { amount, category, name, date }) {
     const token = getToken();
-    const budgetId = data?.budgets?.[0]?.id;
+    const selectedBudget = resolveBudget(data);
+    const budgetId = selectedBudget ? selectedBudget.id : null;
     const res = await fetch(`${API_URL}/data/expenses`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
       body: JSON.stringify({ budgetId, category, name, amount, date })
+    });
+    await handleResponse(res);
+  }
+
+  async function updateExpense(id, { name, category, amount, date }) {
+    const token = getToken();
+    const res = await fetch(`${API_URL}/data/expenses/${id}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ name, category, amount, date })
     });
     await handleResponse(res);
   }
@@ -245,8 +304,9 @@
 
   window.PPStore = {
     getUser, requireAuth, logout, saveSession, getData,
+    getSelectedBudgetId, setSelectedBudgetId, clearSelectedBudgetId, resolveBudget,
     totals, spendingByCategory, recentExpenses, expensesInCycle,
-    addExpense, addGoal, saveToGoal, addBudget,
+    addExpense, updateExpense, addGoal, saveToGoal, addBudget,
     deleteGoal, updateGoal, deleteExpense, restoreExpense, permanentlyDeleteExpense,
     updateProfile, deleteAccount
   };

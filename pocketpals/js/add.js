@@ -56,7 +56,8 @@
 
     const dateInput = document.getElementById('ex-date');
     const todayIso = PPFormat.iso(new Date());
-    const activeStart = data.budgets && data.budgets[0] ? data.budgets[0].startDate : '';
+    const selectedBudget = PPStore.resolveBudget(data);
+    const activeStart = selectedBudget ? selectedBudget.startDate : '';
     if (dateInput) {
       dateInput.value = todayIso;
       dateInput.max = todayIso;
@@ -165,7 +166,7 @@
           return;
         }
 
-        const activeBudgetId = data.budgets[0].id;
+        const activeBudgetId = selectedBudget ? selectedBudget.id : null;
         await PPUI.withBusy(document.getElementById('btn-save-submit'), 'Saving…', async () => {
           try {
             await PPStore.saveToGoal({ goalId, amount: amt, budgetId: activeBudgetId });
