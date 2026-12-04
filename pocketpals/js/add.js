@@ -63,6 +63,28 @@
       dateInput.max = todayIso;
       if (/^\d{4}-\d{2}-\d{2}$/.test(activeStart || '')) dateInput.min = activeStart;
     }
+
+    // Spendable balance for the selected budget (already excludes money moved
+    // to goals). Shown under the amount and used to warn before an overspend.
+    const spendable = PPStore.totals(data).remaining;
+    const amountInput = document.getElementById('ex-amount');
+    const balanceHint = document.getElementById('ex-balance-hint');
+    const spendableLabel = PPFormat.money(spendable);
+
+    function refreshBalanceHint() {
+      if (!balanceHint || !amountInput) return;
+      const amt = Number(amountInput.value);
+      const over = Number.isFinite(amt) && amt - spendable > 0.005;
+      balanceHint.classList.toggle('text-rose-600', over);
+      balanceHint.classList.toggle('text-slate-500', !over);
+      balanceHint.textContent = over
+        ? `This is ${PPFormat.money(amt - spendable)} over your remaining spendable balance (${spendableLabel}).`
+        : `Remaining spendable balance: ${spendableLabel}`;
+    }
+    if (amountInput) {
+      amountInput.addEventListener('input', refreshBalanceHint);
+      refreshBalanceHint();
+    }
     
     // ADD EXPENSE
     document.getElementById('expense-form').addEventListener('submit', async (e) => {
@@ -82,10 +104,29 @@
         return;
       }
 
+      const amount = Number(amountInput ? amountInput.value : '');
+      if (!Number.isFinite(amount) || amount <= 0) {
+        PPUI.toast('Enter an amount greater than zero.', 'error');
+        if (amountInput) amountInput.focus();
+        return;
+      }
+
+      // Warn before recording an overspend. The user may still proceed, keeping
+      // the existing negative-balance behaviour intentional rather than accidental.
+      if (amount - spendable > 0.005) {
+        const proceed = await PPUI.confirm(
+          `This expense is ${PPFormat.money(amount - spendable)} more than your remaining spendable balance (${spendableLabel}). Do you still want to add it?`
+        );
+        if (!proceed) {
+          if (amountInput) amountInput.focus();
+          return;
+        }
+      }
+
       await PPUI.withBusy(document.getElementById('btn-expense-submit'), 'Adding…', async () => {
         try {
           await PPStore.addExpense(data, {
-            amount: document.getElementById('ex-amount').value,
+            amount,
             name: document.getElementById('ex-desc').value,
             category: document.getElementById('ex-category').value,
             date

@@ -186,10 +186,10 @@ All `/api/data/*` routes require `Authorization: Bearer <token>`.
 
 ## Page Features
 
-- **Dashboard:** Dynamic donut and line charts, fixed-height side-by-side Goals and Recent Expenses cards (with internal scrolling), and inline Edit/Delete options for goals.
+- **Dashboard:** Dynamic donut and daily-spending trend charts, fixed-height side-by-side Goals and Recent Expenses cards (with internal scrolling), and inline Edit/Delete options for goals.
 - **Add:** Tabbed interface (Expense, Goal, Save to Goal) that defaults to the Expense tab.
 - **Log:** Sticky date headers inside a single scrollable container, search by description, filter by category, edit an expense inline, and export data to CSV or JSON.
-- **Insights:** Dynamically calculates Average Daily Spend, Highest Spending Day, Top Category, and Budget Runway from the current cycle.
+- **Insights:** Dynamically calculates Average Daily Spend, Highest Spending Day, Top Category, and Budget Runway from the current cycle. The saving tip adapts to the user's current state (goals, overspending, or missing expenses) and falls back to rotating PocketPals feature tips.
 - **Profile:** Update display name/email, and delete your account along with all server-side data.
 
 ## How the System Works, Start to Finish

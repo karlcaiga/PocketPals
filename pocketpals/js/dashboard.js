@@ -183,6 +183,10 @@
     const yEl = document.getElementById('trend-y-axis');
     const xEl = document.getElementById('trend-x-axis');
     const tip = document.getElementById('trend-tooltip');
+    const svg = document.getElementById('trend-svg');
+
+    // Tooltip only appears while a point is hovered, never on load.
+    if (tip) tip.style.display = 'none';
 
     if (!activeBudget) {
       if (lineEl) lineEl.setAttribute('d', '');
@@ -238,24 +242,39 @@
       });
     }
 
-    const values = pts.map(p => p.remaining);
-    const maxR = Math.max(...values, Number(activeBudget.limit), 1);
-    const minR = Math.min(...values, 0);
-    const range = Math.max(maxR - minR, 1);
-    const W = 500, H = 160, PAD_T = 12, PAD_B = 16, usable = H - PAD_T - PAD_B;
+    // Plot daily spending: zero sits on the baseline and the biggest day sets
+    // the top of the scale, so the line and the axis labels share one scale.
+    const spends = pts.map(p => p.spentOnDay);
+    const maxSpend = Math.max(...spends, 1);
+    const range = Math.max(maxSpend, 1);
+    const W = 500, H = 160;
 
     const coords = pts.map((p, i) => ({
       ...p,
       // A budget created today yields a single point: centre it so it does not
       // collapse against the left edge of the chart.
       x: pts.length === 1 ? W / 2 : 30 + (i / (pts.length - 1)) * (W - 60),
-      y: PAD_T + (1 - (p.remaining - minR) / range) * usable,
+      y: (1 - p.spentOnDay / range) * H,
     }));
 
-    const line = coords.map((c, i) => (i ? `L ${c.x},${c.y}` : `M ${c.x},${c.y}`)).join(' ');
-    const area = `${line} L ${coords[coords.length - 1].x},${H} L ${coords[0].x},${H} Z`;
+    let line, area;
+    if (coords.length === 1) {
+      // A single day has no line segment, so draw a flat level across the plot
+      // to make the current amount visible instead of a lone dot.
+      const c = coords[0];
+      c.y = Math.min(c.y, H - 1);
+      line = `M 30,${c.y} L ${W - 30},${c.y}`;
+      area = `M 30,${H} L 30,${c.y} L ${W - 30},${c.y} L ${W - 30},${H} Z`;
+    } else {
+      line = coords.map((c, i) => (i ? `L ${c.x},${c.y}` : `M ${c.x},${c.y}`)).join(' ');
+      area = `${line} L ${coords[coords.length - 1].x},${H} L ${coords[0].x},${H} Z`;
+    }
     if (lineEl) lineEl.setAttribute('d', line);
     if (areaEl) areaEl.setAttribute('d', area);
+
+    // Show a hint when the selected period has no spending to plot.
+    const emptyEl = document.getElementById('trend-empty');
+    if (emptyEl) emptyEl.classList.toggle('hidden', spends.some(s => s > 0));
 
     if (dotsEl) {
       dotsEl.innerHTML = coords.map((c, i) => {
@@ -274,7 +293,11 @@
           if (tip) {
             tip.style.display = 'block';
             tip.style.left = ((c.x / W) * 100) + '%';
-            tip.style.top = ((c.y / H) * 100) + '%';
+            // The plot SVG is shorter than the padded container (the x-axis
+            // strip sits below it), so anchor to the SVG's real height. This
+            // keeps the callout above the point even when spend is zero.
+            const plotH = svg ? svg.getBoundingClientRect().height : H;
+            tip.style.top = ((c.y / H) * plotH - 6) + 'px';
             setText('trend-tooltip-date', shortDate(c.iso));
             setText('trend-tooltip-value', `${PPFormat.money(c.spentOnDay)} spent`);
           }
@@ -284,18 +307,12 @@
           e.target.setAttribute('r', '4.5');
           e.target.setAttribute('stroke-width', '2');
 
-          if (tip) {
-            const last = coords[coords.length - 1];
-            tip.style.left = ((last.x / W) * 100) + '%';
-            tip.style.top = ((last.y / H) * 100) + '%';
-            setText('trend-tooltip-date', shortDate(last.iso));
-            setText('trend-tooltip-value', `${PPFormat.money(last.spentOnDay)} spent`);
-          }
+          if (tip) tip.style.display = 'none';
         });
       });
     }
 
-    if (yEl) yEl.innerHTML = [0,1,2,3,4].map(i => `<span>${Math.round(maxR - (range * i / 4))}</span>`).join('');
+    if (yEl) yEl.innerHTML = [0,1,2,3,4].map(i => `<span>${Math.round(maxSpend - (range * i / 4))}</span>`).join('');
 
     if (xEl) {
       const labelIndices = [];
@@ -313,15 +330,6 @@
       }).join('');
     }
 
-    if (tip) {
-      tip.style.display = 'block';
-      const last = coords[coords.length - 1];
-      tip.style.left = ((last.x / W) * 100) + '%';
-      tip.style.top = ((last.y / H) * 100) + '%';
-      setText('trend-tooltip-date', shortDate(last.iso));
-      setText('trend-tooltip-value', `${PPFormat.money(last.spentOnDay)} spent`);
-    }
-    
     // Calculate specific totals for this budget for the forecast
     const budgetTotals = PPStore.totals(data, activeBudget.id);
     setText('trend-forecast', `On track: ${PPFormat.money(Math.max(budgetTotals.remaining, 0))} left`);
